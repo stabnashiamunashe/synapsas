@@ -5,6 +5,7 @@ import { ArrowLeftOutlined, PlusOutlined } from "@ant-design/icons";
 import Link from "next/link";
 import { useState } from "react";
 import { api, useApi } from "@/lib/client";
+import { orgLabel } from "@/lib/orgTree";
 import { CASE_PRIORITIES, CASE_PRIORITY_LABELS, type CasePriority } from "@/lib/caseTypes";
 import { PriorityDot } from "@/components/cases/CaseBits";
 import { AppIcon, IconPicker } from "@/components/AppIcon";
@@ -50,7 +51,7 @@ export default function CaseCategoriesPage() {
       <Modal open={!!editing} title={editing === "new" ? "Add category" : "Edit category"} onCancel={() => setEditing(null)} onOk={save} okText="Save" destroyOnHidden>
         <Form form={form} layout="vertical">
           <Form.Item name="name" label="Name" rules={[{ required: true, min: 2 }]}><Input placeholder="e.g. Email / network access" /></Form.Item>
-          <Form.Item name="departmentId" label="Section that handles it" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={(departments || []).map((d) => ({ value: d.id, label: d.name }))} /></Form.Item>
+          <Form.Item name="departmentId" label="Section that handles it" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={(departments || []).map((d) => ({ value: d.id, label: orgLabel(d) }))} /></Form.Item>
           <Form.Item name="description" label="Description (shown on the public form)"><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item>
           <Space size="large" wrap>
             <Form.Item name="defaultSlaHours" label="SLA (hours)" rules={[{ required: true }]}><InputNumber min={1} max={2160} /></Form.Item>

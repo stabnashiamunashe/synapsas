@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { StatCard } from "@/components/StatCard";
 import { api, formatDate, useApi, useMe } from "@/lib/client";
+import { orgLabel } from "@/lib/orgTree";
 import { ROLE_RANK } from "@/lib/roles";
 
 interface Vehicle { id: string; registration: string; make?: string | null; model?: string | null; type: string; status: string; odometer: number; department?: { id: string; name: string } | null; notes?: string | null; nextTrip?: { id: string; destination: string; startsAt: string; endsAt: string; status: string } | null; free?: boolean }
@@ -143,7 +144,7 @@ export default function FleetPage() {
             <Col span={12}><Form.Item name="model" label="Model"><Input placeholder="Hilux" /></Form.Item></Col>
             <Col span={12}><Form.Item name="status" label="Status"><Select options={Object.entries(V_STATUS).map(([k, v]) => ({ value: k, label: v.label }))} /></Form.Item></Col>
             <Col span={12}><Form.Item name="odometer" label="Odometer (km)"><InputNumber min={0} style={{ width: "100%" }} /></Form.Item></Col>
-            <Col span={24}><Form.Item name="departmentId" label="Allocated to section (optional)"><Select allowClear showSearch optionFilterProp="label" options={(departments || []).map((d) => ({ value: d.id, label: d.name }))} /></Form.Item></Col>
+            <Col span={24}><Form.Item name="departmentId" label="Allocated to section (optional)"><Select allowClear showSearch optionFilterProp="label" options={(departments || []).map((d) => ({ value: d.id, label: orgLabel(d) }))} /></Form.Item></Col>
             <Col span={24}><Form.Item name="notes" label="Notes (service due, insurance, defects)"><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item></Col>
           </Row>
         </Form>

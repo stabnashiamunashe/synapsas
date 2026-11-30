@@ -4,6 +4,7 @@ import { App, Avatar, Button, Descriptions, Divider, Drawer, Empty, Form, Input,
 import { LinkOutlined, PaperClipOutlined, SendOutlined, UploadOutlined } from "@ant-design/icons";
 import { useEffect, useMemo, useState } from "react";
 import { api, formatDate, useApi, useMe } from "@/lib/client";
+import { orgLabel } from "@/lib/orgTree";
 import { CASE_PRIORITIES, CASE_PRIORITY_LABELS, CASE_STATUSES, CASE_STATUS_COLORS, CASE_STATUS_LABELS, CASE_TRANSITIONS, type CaseStatus } from "@/lib/caseTypes";
 import { PriorityDot, SlaBadge, StatusPill, type CaseListItem } from "./CaseBits";
 
@@ -106,7 +107,7 @@ export function CaseDrawer({ id, onClose, onChanged, requireReason }: { id: stri
             { key: "details", label: "Details", children: (
               <Form layout="vertical" size="small">
                 <Descriptions size="small" column={1} bordered items={[
-                  { key: "d", label: "Section", children: <Select value={c.departmentId || undefined} allowClear style={{ width: "100%" }} disabled={!c.canEditRouting} onChange={(v) => patch({ departmentId: v || null })} options={(departments || []).map((d) => ({ value: d.id, label: d.name }))} /> },
+                  { key: "d", label: "Section", children: <Select value={c.departmentId || undefined} allowClear style={{ width: "100%" }} disabled={!c.canEditRouting} onChange={(v) => patch({ departmentId: v || null })} options={(departments || []).map((d) => ({ value: d.id, label: orgLabel(d) }))} /> },
                   { key: "c", label: "Category", children: <Select value={c.categoryId || undefined} allowClear style={{ width: "100%" }} onChange={(v) => patch({ categoryId: v || null })} options={catOptions.map((x) => ({ value: x.id, label: x.name }))} /> },
                   { key: "p", label: "Project / survey", children: <Select value={c.projectId || undefined} allowClear showSearch optionFilterProp="label" style={{ width: "100%" }} onChange={(v) => patch({ projectId: v || null })} options={(projects || []).map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} /> },
                   { key: "asset", label: "Asset / equipment", children: <Select value={c.assetId || undefined} allowClear showSearch optionFilterProp="label" style={{ width: "100%" }} placeholder="Link the faulty item from the asset register" onChange={(v) => patch({ assetId: v || null })} options={(assets?.items || []).map((a) => ({ value: a.id, label: `${a.tag} · ${a.category}${a.make ? ` ${a.make}` : ""}${a.model ? ` ${a.model}` : ""}${a.assignedTo ? ` (${a.assignedTo.name})` : ""}` }))} /> },

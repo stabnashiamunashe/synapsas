@@ -5,6 +5,7 @@ import { CheckCircleOutlined, PlusOutlined, PushpinFilled } from "@ant-design/ic
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { api, formatDate, timeAgo, useApi, useMe } from "@/lib/client";
+import { orgLabel } from "@/lib/orgTree";
 import { ROLE_RANK } from "@/lib/roles";
 
 interface Notice { id: string; title: string; body: string; kind: string; departmentIds: string[]; roles: string[]; requiresAck: boolean; pinned: boolean; linkUrl?: string | null; publishedAt?: string | null; expiresAt?: string | null; createdAt: string; createdBy?: { name: string } | null; acknowledged: boolean; ackAt?: string | null; ackCount: number }
@@ -114,7 +115,7 @@ function Notices() {
             <Form.Item name="publish" label="Published" valuePropName="checked"><Switch /></Form.Item>
           </Space>
           <Form.Item name="body" label="Notice" rules={[{ required: true }]}><Input.TextArea autoSize={{ minRows: 6, maxRows: 18 }} placeholder="Plain text. Paragraphs and numbered points are kept as typed." /></Form.Item>
-          <Form.Item name="departmentIds" label="Sections (leave empty for everyone)"><Select mode="multiple" allowClear showSearch optionFilterProp="label" options={(departments || []).map((d) => ({ value: d.id, label: d.name }))} /></Form.Item>
+          <Form.Item name="departmentIds" label="Sections (leave empty for everyone)"><Select mode="multiple" allowClear showSearch optionFilterProp="label" options={(departments || []).map((d) => ({ value: d.id, label: orgLabel(d) }))} /></Form.Item>
           <Form.Item name="roles" label="Roles (leave empty for all roles)"><Select mode="multiple" allowClear options={[{ value: "MEMBER", label: "Officers" }, { value: "MANAGER", label: "Heads of section" }, { value: "ADMIN", label: "Administrators" }, { value: "OWNER", label: "Director General" }]} /></Form.Item>
           <Form.Item name="linkUrl" label="Link to the full document (optional)"><Input placeholder="https://" /></Form.Item>
         </Form>

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { api, downloadUrl, formatDate, timeAgo, useApi, useMe } from "@/lib/client";
+import { orgLabel } from "@/lib/orgTree";
 import { CASE_PRIORITIES, CASE_PRIORITY_LABELS, CASE_STATUSES, CASE_STATUS_COLORS, CASE_STATUS_LABELS, CASE_TRANSITIONS, type CasePriority, type CaseStatus } from "@/lib/caseTypes";
 import { CaseDrawer } from "@/components/cases/CaseDrawer";
 import { PriorityDot, SlaBadge, StatusPill, type CaseListItem } from "@/components/cases/CaseBits";
@@ -86,7 +87,7 @@ function CasesBoard() {
   const filterBar = (
     <Space wrap size={[8, 8]} style={{ width: "100%" }}>
       <Input.Search allowClear placeholder="Search reference, title, reporter, phone, location" style={{ width: 300 }} defaultValue={filters.q} onSearch={(v) => setFilters((f) => ({ ...f, q: v || undefined }))} />
-      <Select allowClear placeholder="Section" style={{ width: 170 }} value={filters.departmentId} onChange={(v) => setFilters((f) => ({ ...f, departmentId: v, categoryId: undefined }))} options={(departments || []).map((d) => ({ value: d.id, label: d.name }))} />
+      <Select allowClear placeholder="Section" style={{ width: 170 }} value={filters.departmentId} onChange={(v) => setFilters((f) => ({ ...f, departmentId: v, categoryId: undefined }))} options={(departments || []).map((d) => ({ value: d.id, label: orgLabel(d) }))} />
       <Select allowClear placeholder="Category" style={{ width: 170 }} value={filters.categoryId} onChange={(v) => setFilters((f) => ({ ...f, categoryId: v }))} options={(categories || []).filter((c) => !filters.departmentId || c.departmentId === filters.departmentId).map((c) => ({ value: c.id, label: c.name }))} />
       <Select allowClear placeholder="Assignee" style={{ width: 160 }} showSearch optionFilterProp="label" value={filters.assigneeId} onChange={(v) => setFilters((f) => ({ ...f, assigneeId: v }))} options={[{ value: "none", label: "Unassigned" }, ...(users || []).map((u) => ({ value: u.id, label: u.name }))]} />
       <Select allowClear mode="multiple" placeholder="Priority" style={{ minWidth: 150 }} value={filters.priority ? filters.priority.split(",") : []} onChange={(v) => setFilters((f) => ({ ...f, priority: v.length ? v.join(",") : undefined }))} options={CASE_PRIORITIES.map((p) => ({ value: p, label: CASE_PRIORITY_LABELS[p] }))} />

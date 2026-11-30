@@ -6,6 +6,7 @@ import { evaluateCondition } from "@/lib/formula";
 import type { FieldDef } from "@/lib/types";
 import { TableField } from "./TableField";
 import { useApi } from "@/lib/client";
+import { orgLabel } from "@/lib/orgTree";
 
 const span = (w?: FieldDef["width"]) => (w === "half" ? 12 : w === "third" ? 8 : 24);
 
@@ -47,7 +48,7 @@ export function DynamicFields({ fields, currency = "USD", disabled }: { fields: 
           case "multiselect": control = <Select mode="multiple" placeholder={f.placeholder || "Select"} options={(f.options || []).map((o) => ({ value: o, label: o }))} disabled={disabled} />; break;
           case "checkbox": control = <Checkbox disabled={disabled}>{f.placeholder || f.label}</Checkbox>; valuePropName = "checked"; break;
           case "user": control = <Select showSearch optionFilterProp="label" placeholder="Choose a person" options={(users || []).map((u) => ({ value: u.id, label: `${u.name} (${u.email})` }))} disabled={disabled} allowClear />; break;
-          case "department": control = <Select placeholder="Choose a department" options={(departments || []).map((d) => ({ value: d.id, label: d.name }))} disabled={disabled} allowClear />; break;
+          case "department": control = <Select placeholder="Choose a department" options={(departments || []).map((d) => ({ value: d.id, label: orgLabel(d) }))} disabled={disabled} allowClear />; break;
           case "table":
             return (
               <Col span={24} key={f.key}>

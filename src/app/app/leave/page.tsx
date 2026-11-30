@@ -7,6 +7,7 @@ import dayjs from "dayjs";
 import Link from "next/link";
 import { useState } from "react";
 import { downloadUrl, useApi, useMe } from "@/lib/client";
+import { orgLabel } from "@/lib/orgTree";
 import { ROLE_RANK } from "@/lib/roles";
 
 interface Entry { id: string; referenceNo: string; status: string; leaveType: string; days: number | null; from: string; to: string; user: { id: string; name: string }; department?: { id: string; name: string; code?: string | null } | null }
@@ -51,7 +52,7 @@ export default function LeavePage() {
           <div className="muted">Who is away when, from approved and pending leave applications, with public holidays. Managers see balances for their section.</div>
         </div>
         <Space wrap>
-          {isManager && <Select allowClear placeholder="All sections" value={dept} onChange={setDept} style={{ width: 220 }} showSearch optionFilterProp="label" options={(departments || []).map((d) => ({ value: d.id, label: d.name }))} />}
+          {isManager && <Select allowClear placeholder="All sections" value={dept} onChange={setDept} style={{ width: 220 }} showSearch optionFilterProp="label" options={(departments || []).map((d) => ({ value: d.id, label: orgLabel(d) }))} />}
           {isManager && <Button icon={<DownloadOutlined />} onClick={() => downloadUrl(`/api/leave/register?year=${year}&format=csv${dept ? `&departmentId=${dept}` : ""}`)}>Register CSV</Button>}
         </Space>
       </div>

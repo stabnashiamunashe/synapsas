@@ -29,6 +29,10 @@ Next.js 16 (App Router) + Ant Design + Prisma on **PostgreSQL 16**. The API live
 
 The demo workspace signs in as `ict.admin@zimstat.co.zw` / `Password123!` (full list in docs/TEST-ACCOUNTS.md).
 
+## Organisation structure
+
+Administration → **Organisation structure** holds three levels in one tree: **divisions** at the top, then **departments** and **units**. A division can hold departments, units, or both; a department can hold units; every department and unit must sit inside a division. Each structure has a head and the people placed in it (a person sits in one structure at a time; add, move and remove them from the People panel of any level, or from Administration → People). "Head of section" approval levels use the head of the requester's own structure and, when it has none or the requester is that head, the nearest head above it. Heads see the service-desk cases of everything under them. All three levels are rows of the `Department` table (`kind`, `parentId`); the rules are in `src/lib/orgTree.ts` and `src/lib/org.ts`.
+
 ## Deploying with Docker (recommended)
 
 `docker-compose.yml` runs two containers: the app (UI + API, published on host port **3443**, bound to localhost) and PostgreSQL 16 (volume `pg_data`). nginx on the host serves the domain over HTTPS and proxies to port 3443. One script does everything, on the first install and on every update:

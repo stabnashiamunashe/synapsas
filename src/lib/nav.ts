@@ -66,7 +66,7 @@ export const NAV: NavItem[] = [
 
   // Administration
   { key: "/app/users", label: "People", icon: "team", group: "Administration", minRole: "ADMIN", description: "Staff accounts, roles, line managers, invitations", keywords: "users staff accounts invite roles" },
-  { key: "/app/departments", label: "Sections & divisions", icon: "apartment", group: "Administration", minRole: "ADMIN", description: "Organisation structure and heads of section", keywords: "departments units heads" },
+  { key: "/app/departments", label: "Organisation structure", icon: "apartment", group: "Administration", minRole: "ADMIN", description: "Divisions, departments and units, their heads and the people placed in them", keywords: "departments units divisions sections heads structure organogram people members" },
   { key: "/app/audit", label: "Audit log", icon: "audit", group: "Administration", minRole: "ADMIN", description: "Immutable record of every action, sign-in and change", keywords: "security log trail compliance" },
   { key: "/app/settings/branding", label: "Settings", icon: "setting", group: "Administration", minRole: "ADMIN", description: "Branding, organisation, security, portal, WhatsApp, API", keywords: "configuration preferences", match: "/app/settings(?!/delegations|/whatsapp|/chatbot|/service-desk)" },
   { key: "/app/settings/organization", label: "Organisation & security", icon: "safety", group: "Administration", minRole: "ADMIN", sidebar: false, description: "Name, currency, password and session rules, leave entitlement, public holidays", keywords: "security policy holidays entitlement lockout 2fa" },

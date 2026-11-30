@@ -6,6 +6,7 @@ import { nanoid } from "nanoid";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, useApi } from "@/lib/client";
+import { orgLabel } from "@/lib/orgTree";
 import { CATEGORY_LABELS, type ApproverType, type LevelDef, type Role, type TemplateCategory } from "@/lib/types";
 import { APPROVER_TYPES, type UserOption } from "./LevelSettingsForm";
 import { PRESETS } from "./TemplateBuilder";
@@ -102,7 +103,7 @@ export function QuickWorkflowModal({ open, onClose }: { open: boolean; onClose: 
                 <div style={{ gridColumn: "2 / span 3" }}>
                   {s.approverType === "DEPARTMENT" ? (
                     <Select showSearch optionFilterProp="label" placeholder="Which section acts at this stage?" style={{ width: "100%" }} value={s.departmentId} onChange={(departmentId) => setStage(i, { departmentId })}
-                      options={(departments || []).map((d) => ({ value: d.id, label: d.name }))} />
+                      options={(departments || []).map((d) => ({ value: d.id, label: orgLabel(d) }))} />
                   ) : s.approverType === "USER" ? (
                     <Select mode="multiple" showSearch optionFilterProp="label" placeholder="Choose the approver(s) for this stage" style={{ width: "100%" }} value={s.userIds || []} onChange={(userIds) => setStage(i, { userIds })}
                       options={(users || []).map((u) => ({ value: u.id, label: `${u.name} · ${u.role.toLowerCase()}` }))} />

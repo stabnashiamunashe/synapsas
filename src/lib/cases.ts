@@ -7,6 +7,7 @@ import { ApiError } from "./api";
 import { hasRole } from "./roles";
 import { sendCaseUpdateEmail } from "./emails";
 import { notifyReporterWhatsApp } from "./whatsapp/notify";
+import { descendantIds, headFor } from "./org";
 import { CASE_DONE, CASE_TRANSITIONS, DEFAULT_CASE_SETTINGS, slaState, type CasePriority, type CaseSettings, type CaseStatus } from "./caseTypes";
 import type { OrgSettings, Role, SessionUser } from "./types";
 
@@ -146,8 +147,8 @@ export async function createCase(orgId: string, input: CreateCaseInput, actor: {
       });
       if (assigneeId) await notify(orgId, [assigneeId], { title: `New case assigned: ${referenceNo}`, body: c.title, link: `/app/cases?open=${c.id}`, type: "APPROVAL" });
       else if (departmentId) {
-        const head = await prisma.department.findUnique({ where: { id: departmentId }, select: { headUserId: true } });
-        if (head?.headUserId) await notify(orgId, [head.headUserId], { title: `New case for triage: ${referenceNo}`, body: c.title, link: `/app/cases?open=${c.id}`, type: "APPROVAL" });
+        const headId = await headFor(orgId, departmentId);
+        if (headId) await notify(orgId, [headId], { title: `New case for triage: ${referenceNo}`, body: c.title, link: `/app/cases?open=${c.id}`, type: "APPROVAL" });
       }
       await audit(orgId, actor?.id || null, "case.created", "Case", c.id, { referenceNo, source, status }, ctx);
       if (c.reporterEmail) void sendCaseUpdateEmail({ email: c.reporterEmail, name: c.reporterName, orgId }, c, "created");
@@ -290,7 +291,9 @@ export async function caseSlaSweep() {
 export async function caseScope(user: SessionUser) {
   if (hasRole(user, "ADMIN")) return {};
   const u = await prisma.user.findUnique({ where: { id: user.id }, select: { departmentId: true, headOf: { select: { id: true } } } });
-  const depts = [...(u?.headOf.map((d) => d.id) || []), ...(u?.departmentId ? [u.departmentId] : [])];
+  // a head sees the cases of every department and unit under the structures they head
+  const headed = u?.headOf.map((d) => d.id) || [];
+  const depts = [...(headed.length ? await descendantIds(user.orgId, headed) : []), ...(u?.departmentId ? [u.departmentId] : [])];
   if (user.role === "MANAGER") return { OR: [{ departmentId: { in: depts } }, { assigneeId: user.id }, { reporterUserId: user.id }] };
   return { OR: [{ assigneeId: user.id }, { reporterUserId: user.id }] };
 }

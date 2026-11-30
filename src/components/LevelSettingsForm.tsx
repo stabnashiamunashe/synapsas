@@ -3,6 +3,7 @@
 import { Col, Input, InputNumber, Row, Select, Space, Switch, Tag, Typography } from "antd";
 import type { ApproverType, FieldDef, LevelDef, Role } from "@/lib/types";
 import { useApi } from "@/lib/client";
+import { orgLabel } from "@/lib/orgTree";
 import { ConditionEditor } from "./ConditionEditor";
 
 export const APPROVER_TYPES: { value: ApproverType; label: string; hint: string; short: string }[] = [
@@ -54,7 +55,7 @@ export function LevelSettingsForm({ level: l, fields, users, levels = [], onChan
       )}
       {l.approverType === "DEPARTMENT" && (
         <>
-          <Col xs={24} md={14} style={{ marginTop: 10 }}><label className="muted">Section / department</label><Select showSearch optionFilterProp="label" style={{ width: "100%" }} value={l.departmentId || undefined} onChange={(departmentId) => update({ departmentId })} options={(departments || []).map((d) => ({ value: d.id, label: d.code ? `${d.name} (${d.code})` : d.name }))} placeholder="Choose a section" /></Col>
+          <Col xs={24} md={14} style={{ marginTop: 10 }}><label className="muted">Section / department</label><Select showSearch optionFilterProp="label" style={{ width: "100%" }} value={l.departmentId || undefined} onChange={(departmentId) => update({ departmentId })} options={(departments || []).map((d) => ({ value: d.id, label: d.code ? `${orgLabel(d)} (${d.code})` : orgLabel(d) }))} placeholder="Choose a section" /></Col>
           <Col xs={24} md={10} style={{ marginTop: 10 }}><label className="muted">Minimum role in that section</label><Select style={{ width: "100%" }} value={l.minRole || "MEMBER"} onChange={(minRole) => update({ minRole })} options={["MEMBER", "MANAGER", "ADMIN", "OWNER"].map((r) => ({ value: r, label: r === "MEMBER" ? "Any officer" : `${r.charAt(0)}${r.slice(1).toLowerCase()} or above` }))} /></Col>
         </>
       )}

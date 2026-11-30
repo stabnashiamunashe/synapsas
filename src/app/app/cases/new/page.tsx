@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, useApi, useMe } from "@/lib/client";
+import { orgLabel } from "@/lib/orgTree";
 import { CASE_PRIORITIES, CASE_PRIORITY_LABELS, CASE_SOURCES, CASE_SOURCE_LABELS } from "@/lib/caseTypes";
 
 interface Dup { id: string; referenceNo: string; title: string; status: string; reason: string }
@@ -63,7 +64,7 @@ export default function NewCasePage() {
               <Row gutter={12}>
                 <Col xs={24} md={8}><Form.Item name="source" label="How it reached us" rules={[{ required: true }]}><Select options={CASE_SOURCES.filter((s) => s !== "PUBLIC").map((s) => ({ value: s, label: CASE_SOURCE_LABELS[s] }))} /></Form.Item></Col>
                 <Col xs={24} md={8}><Form.Item name="categoryId" label="Category" extra="Sets the section, SLA and default priority"><Select allowClear showSearch optionFilterProp="label" placeholder="Choose" options={(categories || []).map((c) => ({ value: c.id, label: `${c.name} · ${c.defaultSlaHours}h` }))} /></Form.Item></Col>
-                <Col xs={24} md={8}><Form.Item name="departmentId" label="Section" rules={[{ required: true, message: "Which section handles this?" }]}><Select showSearch optionFilterProp="label" options={(departments || []).map((d) => ({ value: d.id, label: d.name }))} /></Form.Item></Col>
+                <Col xs={24} md={8}><Form.Item name="departmentId" label="Section" rules={[{ required: true, message: "Which section handles this?" }]}><Select showSearch optionFilterProp="label" options={(departments || []).map((d) => ({ value: d.id, label: orgLabel(d) }))} /></Form.Item></Col>
               </Row>
               <Form.Item name="title" label="Title" rules={[{ required: true, min: 3 }]}><Input placeholder="e.g. Printer on 7th floor not working" maxLength={255} /></Form.Item>
               <Form.Item name="description" label="Description" rules={[{ required: true, min: 5 }]}><Input.TextArea autoSize={{ minRows: 4 }} placeholder="What happened, where, since when, and what has been tried." /></Form.Item>

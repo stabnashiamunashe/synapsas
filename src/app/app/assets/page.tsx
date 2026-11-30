@@ -8,6 +8,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { StatCard } from "@/components/StatCard";
 import { api, downloadUrl, formatDate, formatMoney, useApi, useMe } from "@/lib/client";
+import { orgLabel } from "@/lib/orgTree";
 import { ROLE_RANK } from "@/lib/roles";
 
 interface Asset { id: string; tag: string; category: string; make?: string | null; model?: string | null; serial?: string | null; status: string; assignedTo?: { id: string; name: string } | null; department?: { id: string; name: string; code?: string | null } | null; location?: string | null; purchaseDate?: string | null; purchaseCost?: number | null; warrantyUntil?: string | null; notes?: string | null; _count: { cases: number } }
@@ -146,7 +147,7 @@ function Assets() {
             <Col span={12}><Form.Item name="make" label="Make"><Input placeholder="e.g. HP" /></Form.Item></Col>
             <Col span={12}><Form.Item name="model" label="Model"><Input placeholder="e.g. ProBook 450 G9" /></Form.Item></Col>
             {editing === "new" && <Col span={12}><Form.Item name="assignedToId" label="Issue to (optional)"><Select allowClear showSearch optionFilterProp="label" options={(users || []).map((u) => ({ value: u.id, label: u.name }))} /></Form.Item></Col>}
-            <Col span={12}><Form.Item name="departmentId" label="Section"><Select allowClear showSearch optionFilterProp="label" options={(departments || []).map((d) => ({ value: d.id, label: d.name }))} /></Form.Item></Col>
+            <Col span={12}><Form.Item name="departmentId" label="Section"><Select allowClear showSearch optionFilterProp="label" options={(departments || []).map((d) => ({ value: d.id, label: orgLabel(d) }))} /></Form.Item></Col>
             <Col span={12}><Form.Item name="location" label="Location"><Input placeholder="e.g. Head Office, Room 214" /></Form.Item></Col>
             <Col span={8}><Form.Item name="purchaseDate" label="Purchased"><DatePicker style={{ width: "100%" }} /></Form.Item></Col>
             <Col span={8}><Form.Item name="purchaseCost" label="Cost (USD)"><InputNumber min={0} style={{ width: "100%" }} /></Form.Item></Col>

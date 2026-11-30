@@ -64,14 +64,20 @@ async function main() {
   const officer1 = await mk("l.officer@zimstat.co.zw", "Leonard Officer", "MEMBER", "Statistical Officer (ICT)");
   const officer2 = await mk("p.officer@zimstat.co.zw", "Pamela Officer", "MEMBER", "Enumerator Supervisor (Surveys)");
 
-  // --- Sections / divisions (the "Section" on the T&S form; head = Head of Section) ---
-  const dept = (name: string, code: string, headUserId: string) => prisma.department.create({ data: { orgId: org.id, name, code, headUserId } });
-  const directorate = await dept("Office of the Director General", "DG", dg.id);
-  const finance = await dept("Finance Section", "FIN", dirFinance.id);
-  const hr = await dept("Human Resources & Administration (Registry)", "HRA", hrHead.id);
-  const audit = await dept("Internal Audit", "AUD", auditor.id);
-  const ictSec = await dept("ICT Section", "ICT", ictHead.id);
-  const surveys = await dept("Population Census & Surveys Division", "PCS", surveysHead.id);
+  // --- Organisation structure: divisions at the top, then departments and units. A division may hold units directly
+  //     (Internal Audit), departments without units (Finance, HR, ICT) or a department with a unit (Household Surveys).
+  //     The "Section" on the T&S form is the requester's structure; its head, or the nearest head above, is Head of Section.
+  const node = (kind: "DIVISION" | "DEPARTMENT" | "UNIT", name: string, code: string, headUserId: string | null, parentId: string | null = null) =>
+    prisma.department.create({ data: { orgId: org.id, kind, name, code, headUserId, parentId } });
+  const directorate = await node("DIVISION", "Office of the Director General", "DG", dg.id);
+  const audit = await node("UNIT", "Internal Audit", "AUD", auditor.id, directorate.id);
+  const corporate = await node("DIVISION", "Finance & Administration Division", "FAD", dirFinance.id);
+  const finance = await node("DEPARTMENT", "Finance Section", "FIN", dirFinance.id, corporate.id);
+  const hr = await node("DEPARTMENT", "Human Resources & Administration (Registry)", "HRA", hrHead.id, corporate.id);
+  const ictSec = await node("DEPARTMENT", "ICT Section", "ICT", ictHead.id, corporate.id);
+  const surveys = await node("DIVISION", "Population Census & Surveys Division", "PCS", surveysHead.id);
+  const household = await node("DEPARTMENT", "Household Surveys", "HHS", supervisor.id, surveys.id);
+  const fieldOps = await node("UNIT", "Field Operations", "FLD", null, household.id);
 
   const place = (id: string, departmentId: string, managerId?: string) => prisma.user.update({ where: { id }, data: { departmentId, managerId } });
   await place(dg.id, directorate.id);
@@ -85,8 +91,8 @@ async function main() {
   await place(ict.id, ictSec.id, ictHead.id);
   await place(officer1.id, ictSec.id, ictHead.id);
   await place(surveysHead.id, surveys.id, dg.id);
-  await place(supervisor.id, surveys.id, surveysHead.id);
-  await place(officer2.id, surveys.id, supervisor.id);
+  await place(supervisor.id, household.id, surveysHead.id);
+  await place(officer2.id, fieldOps.id, supervisor.id);
 
   // --- Projects / surveys (the "Cost to be borne by" and Project columns on the forms) ---
   const project = (code: string, name: string, description: string, budgetAmount: number, ownerUserId: string) =>

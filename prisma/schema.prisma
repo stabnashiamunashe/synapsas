@@ -139,9 +139,14 @@ model Department {
   headUserId        String?
   /// Service desk: who receives a case when no agent in the section is available
   defaultAssigneeId String?
+  /// Level in the organisation structure: DIVISION (top, no parent) | DEPARTMENT (under a division) | UNIT (under a division or a department)
+  kind              String   @default("DEPARTMENT") @db.VarChar(12)
+  parentId          String?
   createdAt         DateTime @default(now())
 
   org             Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  parent          Department?    @relation("OrgTree", fields: [parentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  children        Department[]   @relation("OrgTree")
   head            User?          @relation("DeptHead", fields: [headUserId], references: [id], onDelete: SetNull)
   defaultAssignee User?          @relation("DeptDefaultAssignee", fields: [defaultAssigneeId], references: [id], onDelete: SetNull)
   members         User[]         @relation("DeptMembers")
@@ -150,7 +155,8 @@ model Department {
   assets          Asset[]
   vehicles        Vehicle[]
 
-  @@unique([orgId, name])
+  @@index([orgId, parentId])
+  @@index([orgId, name])
   @@index([headUserId])
 }
 

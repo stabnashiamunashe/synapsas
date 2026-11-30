@@ -4,6 +4,7 @@ import { Alert, App, Avatar, Button, Form, Input, Modal, Popconfirm, Select, Spa
 import { CopyOutlined, DeleteOutlined, LockOutlined, MailOutlined, PlusOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { api, formatDate, useApi, useMe } from "@/lib/client";
+import { orgLabel } from "@/lib/orgTree";
 import { PASSWORD_POLICY } from "@/lib/security";
 
 interface U {
@@ -115,7 +116,7 @@ export default function UsersPage() {
             <Select options={["OWNER", "ADMIN", "MANAGER", "MEMBER"].filter((r) => r !== "OWNER" || me?.user.role === "OWNER").map((r) => ({ value: r, label: r }))} />
           </Form.Item>
           {editing !== "invite" && <Form.Item name="jobTitle" label="Job title"><Input /></Form.Item>}
-          <Form.Item name="departmentId" label="Department"><Select allowClear options={(departments || []).map((d) => ({ value: d.id, label: d.name }))} /></Form.Item>
+          <Form.Item name="departmentId" label="Division, department or unit"><Select allowClear options={(departments || []).map((d) => ({ value: d.id, label: orgLabel(d) }))} /></Form.Item>
           {editing !== "invite" && (
             <Form.Item name="managerId" label="Line manager (used by 'Requester's manager' levels)">
               <Select allowClear showSearch optionFilterProp="label" options={(users || []).filter((u) => u.isActive && (typeof editing !== "object" || !editing || u.id !== editing.id)).map((u) => ({ value: u.id, label: u.name }))} />

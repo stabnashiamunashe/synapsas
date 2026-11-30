@@ -197,7 +197,9 @@ export const acceptInviteSchema = z.object({
 });
 
 export const departmentSchema = z.object({
-  name: z.string().min(1),
+  name: z.string().min(1).max(160),
+  kind: z.enum(["DIVISION", "DEPARTMENT", "UNIT"]).optional(),
+  parentId: z.string().optional().nullable(),
   code: z.string().optional().nullable(),
   headUserId: z.string().optional().nullable(),
   defaultAssigneeId: z.string().optional().nullable(),

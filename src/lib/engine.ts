@@ -1,5 +1,6 @@
 // Workflow engine: level resolution, submission, approve/reject/return/delegate, escalation.
 import { prisma } from "./prisma";
+import { headFor } from "./org";
 import { onRequestApproved } from "./advances";
 import { onTripRequestApproved } from "./fleet";
 import { parseJson, toJson } from "./json";
@@ -78,9 +79,12 @@ export async function resolveApprovers(
       ids = users.map((u) => u.id);
       break;
     }
-    case "DEPARTMENT_HEAD":
-      ids = r.requester.department?.headUserId ? [r.requester.department.headUserId] : [];
+    case "DEPARTMENT_HEAD": {
+      // the head of the requester's unit, department or division; when it has none (or the requester is the head) the nearest head above
+      const h = await headFor(orgId, r.requester.departmentId, r.requesterId);
+      ids = h ? [h] : [];
       break;
+    }
     case "REQUESTER_MANAGER":
       ids = r.requester.managerId ? [r.requester.managerId] : [];
       break;
@@ -92,8 +96,8 @@ export async function resolveApprovers(
     case "FIELD_DEPARTMENT_HEAD": {
       const deptId = level.fieldKey ? String(data[level.fieldKey] || "") : "";
       if (deptId) {
-        const d = await prisma.department.findFirst({ where: { id: deptId, orgId } });
-        ids = d?.headUserId ? [d.headUserId] : [];
+        const h = await headFor(orgId, deptId);
+        ids = h ? [h] : [];
       }
       break;
     }
