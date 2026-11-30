@@ -4,6 +4,7 @@ import { Badge, Tabs, Typography } from "antd";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { useApi, useMe } from "@/lib/client";
+import { ROLE_RANK } from "@/lib/roles";
 import { Overview, type OverviewData } from "@/components/chatbot/Overview";
 import { LiveChats } from "@/components/chatbot/LiveChats";
 import { DataRequests } from "@/components/chatbot/DataRequests";
@@ -19,7 +20,7 @@ function Desk() {
   const router = useRouter();
   const tab = params.get("tab") || "overview";
   const { data: me } = useMe();
-  const manager = ["OWNER", "ADMIN", "MANAGER"].includes(me?.user.role || "");
+  const manager = me ? ROLE_RANK[me.user.role] >= ROLE_RANK.MANAGER : false;
   const { data: ov, mutate } = useApi<OverviewData>("/api/chatbot/overview", { refreshInterval: 20000 });
   const go = (k: string) => router.replace(k === "overview" ? "/app/chatbot" : `/app/chatbot?tab=${k}`);
   const label = (text: string, n?: number) => <span>{text}{n ? <Badge count={n} size="small" offset={[8, -2]} /> : null}</span>;

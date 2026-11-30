@@ -29,6 +29,10 @@ Next.js 16 (App Router) + Ant Design + Prisma on **PostgreSQL 16**. The API live
 
 The demo workspace signs in as `ict.admin@zimstat.co.zw` / `Password123!` (full list in docs/TEST-ACCOUNTS.md).
 
+## Roles
+
+Six roles, lowest to highest: **Officer** (raises requests, handles assigned work), **Supervisor** (leads a unit or team; sees the work of their structure), **Manager** (heads a department or section), **Director** (heads a division; everything a manager can do), **Administrator** (runs the system) and **Owner**. A permission that asks for a minimum role is met by every role above it. Supervisors, managers and directors see the cases, advances and leave of their own structure and of everything under the structures they head; officers see their own; administrators see all. Any role can be an approval level ("every Director", "managers and above in Finance"). Ranks, names and colours are in `src/lib/roles.ts`.
+
 ## Organisation structure
 
 Administration → **Organisation structure** holds three levels in one tree: **divisions** at the top, then **departments** and **units**. A division can hold departments, units, or both; a department can hold units; every department and unit must sit inside a division. Each structure has a head and the people placed in it (a person sits in one structure at a time; add, move and remove them from the People panel of any level, or from Administration → People). "Head of section" approval levels use the head of the requester's own structure and, when it has none or the requester is that head, the nearest head above it. Heads see the service-desk cases of everything under them. All three levels are rows of the `Department` table (`kind`, `parentId`); the rules are in `src/lib/orgTree.ts` and `src/lib/org.ts`.
@@ -43,7 +47,7 @@ cp .env.docker.example .env && nano .env   # DB_PASSWORD, AUTH_SECRET, APP_URL, 
 bash scripts/deploy-docker.sh              # pull, build, start, sync the schema, create the administrator if missing
 ```
 
-The system starts **clean**: the Agency and the administrator from `.env` (`ADMIN_EMAIL`; `ADMIN_PASSWORD`, or a generated one printed once), nothing else. Sections, people, workflows, categories and chatbot content are set up in the app. The demo workspace is only for test servers: `docker compose --profile seed run --rm seed npx tsx prisma/seed.ts`. Back up the database with `bash scripts/backup-db.sh` (compressed `pg_dump` into `backups/`; put it in cron).
+The system starts **clean**: the Agency, the administrator from `.env` (`ADMIN_EMAIL`; `ADMIN_PASSWORD`, or a generated one printed once) and the Agency's six basic workflows (T&S advance, T&S expense claim, application for leave, annual leave, internal memo, vehicle request; `prisma/workflows.ts`). No people, structures or sample records. The workflows resolve their approvers from the organisation, so they work at once and route correctly as it is filled in: head-of-section steps use the head of the requester's structure (or the nearest head above), supervisor steps the line manager, the Finance, Internal Audit and Registry/HR steps the structures whose **code** is `FIN`, `AUD` and `HRA`, the advance approval anyone with the Director role, and the memo's Director General step the Directors in the structure coded `DG`. Any step that resolves to nobody goes to the administrator instead of being skipped. The workflows are created once (a marker in the organisation settings), so one you delete or redesign is not brought back by a later deploy; `SEED_WORKFLOWS=1` forces another pass. Structures, people, categories and chatbot content are set up in the app. The demo workspace is only for test servers: `docker compose --profile seed run --rm seed npx tsx prisma/seed.ts`. Back up the database with `bash scripts/backup-db.sh` (compressed `pg_dump` into `backups/`; put it in cron).
 
 nginx + certificate (replace the hostname in `deploy/nginx/approvals.zimstat.co.zw.conf` with yours):
 

@@ -1,7 +1,8 @@
 // Shared domain types used by both the API and the UI.
 
-export type Role = "OWNER" | "ADMIN" | "MANAGER" | "MEMBER";
-export const ROLES: Role[] = ["OWNER", "ADMIN", "MANAGER", "MEMBER"];
+/** Highest to lowest. Ranks, labels and colours are in roles.ts. */
+export type Role = "OWNER" | "ADMIN" | "DIRECTOR" | "MANAGER" | "SUPERVISOR" | "MEMBER";
+export const ROLES: Role[] = ["OWNER", "ADMIN", "DIRECTOR", "MANAGER", "SUPERVISOR", "MEMBER"];
 
 export type Plan = "FREE" | "STARTER" | "BUSINESS" | "ENTERPRISE";
 
@@ -133,6 +134,8 @@ export interface LevelDef {
   fieldKey?: string;
   /** for approverType DEPARTMENT: the section whose members act at this level (optionally only those with at least this role) */
   departmentId?: string;
+  /** used while departmentId is not set: the structure with this code acts (preseeded workflows: FIN, AUD, HRA, DG) */
+  departmentCode?: string | null;
   minRole?: Role;
   /** ANY = first approver decides, ALL = every approver must approve */
   mode: "ANY" | "ALL";

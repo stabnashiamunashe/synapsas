@@ -1,6 +1,7 @@
 // Workflow engine: level resolution, submission, approve/reject/return/delegate, escalation.
 import { prisma } from "./prisma";
-import { headFor } from "./org";
+import { descendantIds, headFor } from "./org";
+import { ROLE_RANK } from "./roles";
 import { onRequestApproved } from "./advances";
 import { onTripRequestApproved } from "./fleet";
 import { parseJson, toJson } from "./json";
@@ -102,9 +103,13 @@ export async function resolveApprovers(
       break;
     }
     case "DEPARTMENT": {
-      if (level.departmentId) {
-        const rank: Record<string, number> = { MEMBER: 0, MANAGER: 1, ADMIN: 2, OWNER: 3 };
-        const members = await prisma.user.findMany({ where: { orgId, isActive: true, departmentId: level.departmentId }, select: { id: true, role: true } });
+      // the chosen structure, or (preseeded workflows) the one carrying the level's code, e.g. FIN for the Finance steps
+      const code = (level.departmentCode || "").trim().toLowerCase();
+      const deptId = level.departmentId || (code ? (await prisma.department.findMany({ where: { orgId, code: { not: null } }, orderBy: { createdAt: "asc" }, select: { id: true, code: true } })).find((d) => (d.code || "").trim().toLowerCase() === code)?.id : null);
+      if (deptId) {
+        const rank: Record<string, number> = ROLE_RANK;
+        // people placed in the structure or in the departments and units under it
+        const members = await prisma.user.findMany({ where: { orgId, isActive: true, departmentId: { in: await descendantIds(orgId, [deptId]) } }, select: { id: true, role: true } });
         const min = rank[level.minRole || "MEMBER"] ?? 0;
         ids = members.filter((m) => (rank[m.role] ?? 0) >= min).map((m) => m.id);
       }

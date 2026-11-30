@@ -10,7 +10,7 @@ export const noticeSchema = z.object({
   body: z.string().min(1).max(50000),
   kind: z.enum(["CIRCULAR", "POLICY", "ANNOUNCEMENT", "MEMO"]).default("CIRCULAR"),
   departmentIds: z.array(z.string()).default([]),
-  roles: z.array(z.enum(["OWNER", "ADMIN", "MANAGER", "MEMBER"])).default([]),
+  roles: z.array(z.enum(["OWNER", "ADMIN", "DIRECTOR", "MANAGER", "SUPERVISOR", "MEMBER"])).default([]),
   requiresAck: z.boolean().default(false),
   pinned: z.boolean().default(false),
   linkUrl: z.string().url().max(1000).optional().nullable().or(z.literal("")),

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { api, downloadUrl, formatDate, timeAgo, useApi, useMe } from "@/lib/client";
+import { ROLE_RANK } from "@/lib/roles";
 import { orgLabel } from "@/lib/orgTree";
 import { CASE_PRIORITIES, CASE_PRIORITY_LABELS, CASE_STATUSES, CASE_STATUS_COLORS, CASE_STATUS_LABELS, CASE_TRANSITIONS, type CasePriority, type CaseStatus } from "@/lib/caseTypes";
 import { CaseDrawer } from "@/components/cases/CaseDrawer";
@@ -126,7 +127,7 @@ function CasesBoard() {
         <Space wrap>
           <Segmented value={view || "board"} onChange={(v) => setView(v as "board" | "table")} options={[{ value: "board", icon: <AppstoreOutlined />, label: "Board" }, { value: "table", icon: <TableOutlined />, label: "Table" }]} />
           <Button icon={<ReloadOutlined />} onClick={refresh} loading={isLoading} />
-          {(me?.user.role === "OWNER" || me?.user.role === "ADMIN" || me?.user.role === "MANAGER") && <Button icon={<DownloadOutlined />} onClick={() => downloadUrl("/api/cases/export")}>CSV</Button>}
+          {me && ROLE_RANK[me.user.role] >= ROLE_RANK.MANAGER && <Button icon={<DownloadOutlined />} onClick={() => downloadUrl("/api/cases/export")}>CSV</Button>}
           <Link href="/app/cases/new"><Button type="primary" icon={<PlusOutlined />}>Log a case</Button></Link>
         </Space>
       </div>

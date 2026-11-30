@@ -17,8 +17,8 @@ Sign-in page: `https://<your-host>/login` (locally `http://localhost:3000/login`
 | registry@zimstat.co.zw | Blessing Sibanda | MEMBER | Registry Clerk | HR & Administration | Head of HR |
 | internal.audit@zimstat.co.zw | Tapiwa Gumbo | MANAGER | Internal Auditor (head of Internal Audit) | Internal Audit | DG |
 | ict.head@zimstat.co.zw | Kudzai Mhlanga | MANAGER | Head of ICT Section | ICT Section | DG |
-| surveys.head@zimstat.co.zw | Tariro Chigumba | MANAGER | Head of Population Census & Surveys Division | Surveys | DG |
-| field.supervisor@zimstat.co.zw | Munyaradzi Zvobgo | MANAGER | Field Supervisor / Team Leader | Surveys | Head of Surveys |
+| surveys.head@zimstat.co.zw | Tariro Chigumba | DIRECTOR | Head of Population Census & Surveys Division | Surveys | DG |
+| field.supervisor@zimstat.co.zw | Munyaradzi Zvobgo | SUPERVISOR | Field Supervisor / Team Leader | Surveys | Head of Surveys |
 | l.officer@zimstat.co.zw | Leonard Officer | MEMBER | Statistical Officer | ICT Section | Head of ICT |
 | p.officer@zimstat.co.zw | Pamela Officer | MEMBER | Enumerator Supervisor | Surveys | Field Supervisor |
 

@@ -4,6 +4,8 @@ import { Alert, App, Avatar, Button, Form, Input, Modal, Popconfirm, Select, Spa
 import { CopyOutlined, DeleteOutlined, LockOutlined, MailOutlined, PlusOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { api, formatDate, useApi, useMe } from "@/lib/client";
+import { ROLE_COLORS, ROLE_HINTS, ROLE_LABELS, roleLabel } from "@/lib/roles";
+import { ROLES, type Role } from "@/lib/types";
 import { orgLabel } from "@/lib/orgTree";
 import { PASSWORD_POLICY } from "@/lib/security";
 
@@ -14,7 +16,6 @@ interface U {
 }
 interface Inv { id: string; email: string; role: string; expiresAt: string; createdAt: string }
 
-const ROLE_COLORS: Record<string, string> = { OWNER: "gold", ADMIN: "purple", MANAGER: "blue", MEMBER: "default" };
 
 export default function UsersPage() {
   const { message } = App.useApp();
@@ -80,7 +81,7 @@ export default function UsersPage() {
             <Table<U> rowKey="id" loading={isLoading} dataSource={users || []} pagination={false}
               columns={[
                 { title: "Name", render: (_, u) => <Space><Avatar size="small">{u.name.slice(0, 1)}</Avatar><div><div>{u.name}{!u.isActive && <Tag style={{ marginLeft: 6 }}>inactive</Tag>}{isLocked(u) && <Tag color="red" style={{ marginLeft: 6 }} icon={<LockOutlined />}>locked</Tag>}{u.forcePasswordChange && u.isActive && <Tooltip title="Must change temporary password at next sign-in"><Tag color="orange" style={{ marginLeft: 6 }}>temp password</Tag></Tooltip>}</div><div className="muted" style={{ fontSize: 12 }}>{u.email}</div></div></Space> },
-                { title: "Role", dataIndex: "role", width: 110, render: (r) => <Tag color={ROLE_COLORS[r]}>{r}</Tag> },
+                { title: "Role", dataIndex: "role", width: 110, render: (r) => <Tag color={ROLE_COLORS[r as Role]}>{roleLabel(r)}</Tag> },
                 { title: "2FA", width: 70, align: "center", render: (_, u) => u.twoFactorEnabled ? <Tooltip title="Two-factor enabled"><SafetyCertificateOutlined style={{ color: "#2f855a" }} /></Tooltip> : <span className="muted">–</span> },
                 { title: "Title", dataIndex: "jobTitle", width: 150, render: (v) => v || <span className="muted">–</span> },
                 { title: "Department", width: 140, render: (_, u) => u.department?.name || <span className="muted">–</span> },
@@ -99,7 +100,7 @@ export default function UsersPage() {
             <Table<Inv> rowKey="id" dataSource={invites || []} pagination={false}
               columns={[
                 { title: "Email", dataIndex: "email" },
-                { title: "Role", dataIndex: "role", width: 110, render: (r) => <Tag color={ROLE_COLORS[r]}>{r}</Tag> },
+                { title: "Role", dataIndex: "role", width: 110, render: (r) => <Tag color={ROLE_COLORS[r as Role]}>{roleLabel(r)}</Tag> },
                 { title: "Expires", dataIndex: "expiresAt", width: 130, render: (d) => formatDate(d) },
                 { title: "Sent", dataIndex: "createdAt", width: 130, render: (d) => formatDate(d) },
                 { title: "", width: 150, render: (_, i) => <Space><Button size="small" icon={<MailOutlined />} onClick={async () => { const r = await api<{ link: string; emailed: boolean }>(`/api/invitations/${i.id}`, { method: "POST" }); setInviteLink({ email: i.email, link: r.link, emailed: r.emailed }); mutateInv(); }}>Resend</Button><Popconfirm title="Revoke invitation?" onConfirm={async () => { await api(`/api/invitations/${i.id}`, { method: "DELETE" }); mutateInv(); }}><Button size="small" type="text" danger icon={<DeleteOutlined />} /></Popconfirm></Space> },
@@ -113,7 +114,7 @@ export default function UsersPage() {
           {editing !== "invite" && <Form.Item name="name" label="Full name" rules={[{ required: true, min: 2 }]}><Input /></Form.Item>}
           <Form.Item name="email" label="Email" rules={[{ required: true, type: "email" }]}><Input disabled={editing !== "new" && editing !== "invite" && me?.user.role !== "OWNER"} /></Form.Item>
           <Form.Item name="role" label="Role" rules={[{ required: true }]}>
-            <Select options={["OWNER", "ADMIN", "MANAGER", "MEMBER"].filter((r) => r !== "OWNER" || me?.user.role === "OWNER").map((r) => ({ value: r, label: r }))} />
+            <Select options={ROLES.filter((r) => r !== "OWNER" || me?.user.role === "OWNER").map((r) => ({ value: r, label: ROLE_LABELS[r], hint: ROLE_HINTS[r] }))} optionRender={(o) => <div><b>{o.label}</b><div className="muted" style={{ fontSize: 12, whiteSpace: "normal" }}>{(o.data as { hint?: string }).hint}</div></div>} />
           </Form.Item>
           {editing !== "invite" && <Form.Item name="jobTitle" label="Job title"><Input /></Form.Item>}
           <Form.Item name="departmentId" label="Division, department or unit"><Select allowClear options={(departments || []).map((d) => ({ value: d.id, label: orgLabel(d) }))} /></Form.Item>

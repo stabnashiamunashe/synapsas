@@ -7,6 +7,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, useMe } from "@/lib/client";
+import { ROLE_LABELS } from "@/lib/roles";
+import { ROLES } from "@/lib/types";
 import { CATEGORY_LABELS, type FieldDef, type LevelDef, type TemplateCategory, type TemplateSettings } from "@/lib/types";
 import { FieldsEditor } from "./FieldsEditor";
 import { LevelsEditor } from "./LevelsEditor";
@@ -142,7 +144,7 @@ export function TemplateBuilder({ initial }: { initial: TemplateModel | null }) 
                   </Col>
                   <Col xs={24} md={12}>
                     <label className="muted">Who can raise this request (blank = everyone)</label>
-                    <Select mode="multiple" style={{ width: "100%" }} value={model.settings.requesterRoles || []} onChange={(requesterRoles) => set({ settings: { ...model.settings, requesterRoles } })} options={["OWNER", "ADMIN", "MANAGER", "MEMBER"].map((r) => ({ value: r, label: r }))} />
+                    <Select mode="multiple" style={{ width: "100%" }} value={model.settings.requesterRoles || []} onChange={(requesterRoles) => set({ settings: { ...model.settings, requesterRoles } })} options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))} />
                   </Col>
                   <Col xs={24} md={12}>
                     <label className="muted">Cost field (feeds project spend totals)</label>

@@ -3,6 +3,8 @@
 import { Col, Input, InputNumber, Row, Select, Space, Switch, Tag, Typography } from "antd";
 import type { ApproverType, FieldDef, LevelDef, Role } from "@/lib/types";
 import { useApi } from "@/lib/client";
+import { ROLE_LABELS } from "@/lib/roles";
+import { ROLES } from "@/lib/types";
 import { orgLabel } from "@/lib/orgTree";
 import { ConditionEditor } from "./ConditionEditor";
 
@@ -43,7 +45,7 @@ export function LevelSettingsForm({ level: l, fields, users, levels = [], onChan
       )}
       {l.approverType === "ROLE" && (
         <>
-          <Col xs={24} md={12} style={{ marginTop: 10 }}><label className="muted">Role</label><Select style={{ width: "100%" }} value={l.approverRole} onChange={(approverRole) => update({ approverRole })} options={["OWNER", "ADMIN", "MANAGER", "MEMBER"].map((r) => ({ value: r, label: r }))} /></Col>
+          <Col xs={24} md={12} style={{ marginTop: 10 }}><label className="muted">Role</label><Select style={{ width: "100%" }} value={l.approverRole} onChange={(approverRole) => update({ approverRole })} options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))} /></Col>
           <Col xs={24} md={12} style={{ marginTop: 26 }}><Switch size="small" checked={!!l.restrictToRequesterDepartment} onChange={(v) => update({ restrictToRequesterDepartment: v })} /> Only in requester&apos;s department</Col>
         </>
       )}
@@ -56,7 +58,8 @@ export function LevelSettingsForm({ level: l, fields, users, levels = [], onChan
       {l.approverType === "DEPARTMENT" && (
         <>
           <Col xs={24} md={14} style={{ marginTop: 10 }}><label className="muted">Section / department</label><Select showSearch optionFilterProp="label" style={{ width: "100%" }} value={l.departmentId || undefined} onChange={(departmentId) => update({ departmentId })} options={(departments || []).map((d) => ({ value: d.id, label: d.code ? `${orgLabel(d)} (${d.code})` : orgLabel(d) }))} placeholder="Choose a section" /></Col>
-          <Col xs={24} md={10} style={{ marginTop: 10 }}><label className="muted">Minimum role in that section</label><Select style={{ width: "100%" }} value={l.minRole || "MEMBER"} onChange={(minRole) => update({ minRole })} options={["MEMBER", "MANAGER", "ADMIN", "OWNER"].map((r) => ({ value: r, label: r === "MEMBER" ? "Any officer" : `${r.charAt(0)}${r.slice(1).toLowerCase()} or above` }))} /></Col>
+          <Col xs={24} md={10} style={{ marginTop: 10 }}><label className="muted">Minimum role in that section</label><Select style={{ width: "100%" }} value={l.minRole || "MEMBER"} onChange={(minRole) => update({ minRole })} options={[...ROLES].reverse().map((r) => ({ value: r, label: r === "MEMBER" ? "Any officer" : `${ROLE_LABELS[r]} or above` }))} /></Col>
+          {!l.departmentId && l.departmentCode && <Col span={24} style={{ marginTop: 6 }}><span className="muted" style={{ fontSize: 12 }}>No structure chosen yet: the request goes to the structure whose code is <b className="mono">{l.departmentCode}</b> (give that code to the right division, department or unit, or choose it above). Until one exists the step goes to the fallback approver.</span></Col>}
         </>
       )}
       <Col xs={24} md={12} style={{ marginTop: 10 }}>
@@ -113,12 +116,12 @@ export function describeApprover(l: LevelDef, users?: UserOption[]) {
       const names = (l.approverUserIds || []).map((id) => users?.find((u) => u.id === id)?.name || "user");
       return names.length ? names.join(", ") : "No approver set";
     }
-    case "ROLE": return `Every ${(l.approverRole || "MANAGER").toLowerCase()}${l.restrictToRequesterDepartment ? " in requester's dept." : ""}`;
+    case "ROLE": return `Every ${ROLE_LABELS[l.approverRole || "MANAGER"].toLowerCase()}${l.restrictToRequesterDepartment ? " in requester's dept." : ""}`;
     case "DEPARTMENT_HEAD": return "Requester's department head";
     case "REQUESTER_MANAGER": return "Requester's line manager";
     case "FIELD_USER": return `Person from field "${l.fieldKey || "?"}"`;
     case "FIELD_DEPARTMENT_HEAD": return `Head of section from field "${l.fieldKey || "?"}"`;
-    case "DEPARTMENT": return `${l.minRole && l.minRole !== "MEMBER" ? `${l.minRole.charAt(0)}${l.minRole.slice(1).toLowerCase()}s in` : "Any officer in"} ${departmentName(l.departmentId) || "the section"}`;
+    case "DEPARTMENT": return `${l.minRole && l.minRole !== "MEMBER" ? `${ROLE_LABELS[l.minRole]}s and above in` : "Any officer in"} ${departmentName(l.departmentId) || (l.departmentCode ? `the structure with code ${l.departmentCode}` : "the section")}`;
     default: return "";
   }
 }

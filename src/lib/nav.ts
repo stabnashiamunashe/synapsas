@@ -3,6 +3,7 @@
  * documentation all derive from this list, so a page cannot exist without being reachable and searchable.
  */
 import type { Role } from "./types";
+import { ROLE_RANK } from "./roles";
 
 export type NavGroup = "Overview" | "Requests & approvals" | "Service desk" | "Staff & notices" | "Resources" | "Workflow design" | "Administration" | "Account" | "Public pages";
 
@@ -81,7 +82,7 @@ export const NAV: NavItem[] = [
   { key: "/track", label: "Public portal: track a case", icon: "global", group: "Public pages", sidebar: false, external: true, description: "Reference lookup and rating for reporters", keywords: "public tracking reference" },
 ];
 
-const RANK: Record<Role, number> = { MEMBER: 0, MANAGER: 1, ADMIN: 2, OWNER: 3 };
+const RANK: Record<Role, number> = ROLE_RANK;
 
 export function visibleNav(role: Role): NavItem[] {
   return NAV.filter((n) => !n.minRole || RANK[role] >= RANK[n.minRole]);

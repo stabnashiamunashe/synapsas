@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { descendantIds } from "@/lib/org";
+import { isSectionScoped } from "@/lib/roles";
 import { getQuery, ok, withAuth } from "@/lib/api";
 import { parseJson } from "@/lib/json";
 import type { OrgSettings } from "@/lib/types";
@@ -8,8 +10,8 @@ export const GET = withAuth(async (req, { user }) => {
   const q = getQuery(req);
   const year = Number(q.get("year")) || new Date().getFullYear();
   const me = await prisma.user.findUnique({ where: { id: user.id }, select: { departmentId: true, headOf: { select: { id: true } } } });
-  const depts = [...(me?.headOf.map((d) => d.id) || []), ...(me?.departmentId ? [me.departmentId] : [])];
-  const scope = user.role === "MANAGER" ? { departmentId: { in: depts } } : {};
+  const depts = [...(await descendantIds(user.orgId, me?.headOf.map((d) => d.id) || [])), ...(me?.departmentId ? [me.departmentId] : [])];
+  const scope = isSectionScoped(user.role) ? { departmentId: { in: depts } } : {};
   if (q.get("departmentId")) Object.assign(scope, { departmentId: q.get("departmentId") });
   const [org, users, requests] = await Promise.all([
     prisma.organization.findUnique({ where: { id: user.orgId }, select: { settings: true } }),

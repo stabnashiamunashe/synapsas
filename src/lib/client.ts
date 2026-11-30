@@ -44,7 +44,7 @@ export function useApi<T = unknown>(url: string | null, config?: SWRConfiguratio
 
 export interface MeResponse {
   user: {
-    id: string; name: string; email: string; role: "OWNER" | "ADMIN" | "MANAGER" | "MEMBER"; jobTitle?: string | null;
+    id: string; name: string; email: string; role: import("@/lib/types").Role; jobTitle?: string | null;
     avatarUrl?: string | null; departmentId?: string | null; department?: { id: string; name: string } | null;
     manager?: { id: string; name: string } | null;
     twoFactorEnabled: boolean; forcePasswordChange: boolean; lastLoginAt?: string | null; lastLoginIp?: string | null;

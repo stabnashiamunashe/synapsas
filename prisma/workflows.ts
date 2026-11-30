@@ -1,0 +1,227 @@
+/**
+ * The Agency's basic workflows, modelled on its paper forms, shared by the clean install (seed-admin.ts) and the demo
+ * workspace (seed.ts):
+ *   TSA  Application for Field Duty and Travelling & Subsistence Advance
+ *   TSC  Travelling and Subsistence Expense Claim
+ *   LV   Application for Leave (Public Service form, Second Schedule s.34)
+ *   AL   Application for Annual Leave (off days)
+ *   MEMO Internal memo
+ *   VR   Vehicle request (approved requests become trip bookings)
+ *
+ * Approvers are resolved from the organisation, not from named people, so the workflows work on an empty system and
+ * route correctly as it is filled in:
+ *   - "Head of Section" steps use the head of the requester's unit, department or division (nearest head above);
+ *   - "Supervisor" steps use the requester's line manager;
+ *   - Finance, Internal Audit and Registry/HR steps go to the structure whose code is FIN, AUD or HRA;
+ *   - the advance approval goes to anyone with the Director role; the memo's Director General step to Directors
+ *     placed in the structure with code DG;
+ *   - while a step resolves to nobody, it goes to `fallbackUserId` (the administrator on a clean install) instead of
+ *     being skipped.
+ * The demo seed passes real ids (`financeId`, `directorIds`, ...) and gets the same routing it always had.
+ */
+import type { PrismaClient, WorkflowTemplate } from "@prisma/client";
+
+const j = (v: unknown) => JSON.stringify(v);
+
+export interface WorkflowRefs {
+  createdById: string;
+  /** receives a step for which nobody can be resolved yet */
+  fallbackUserId?: string;
+  financeId?: string; auditId?: string; hrId?: string;
+  directorIds?: string[]; payerIds?: string[]; dgIds?: string[];
+  headFallbackId?: string; leaveFallbackId?: string;
+}
+
+export const BASIC_WORKFLOW_PREFIXES = ["TSA", "TSC", "LV", "AL", "MEMO", "VR"] as const;
+
+/** Create the basic workflows that the organisation does not have yet (matched by reference prefix). */
+export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, r: WorkflowRefs) {
+  const created: string[] = [];
+  const make = async (data: Parameters<PrismaClient["workflowTemplate"]["create"]>[0]["data"] & { prefix: string; name: string }): Promise<WorkflowTemplate> => {
+    const existing = await prisma.workflowTemplate.findFirst({ where: { orgId, prefix: data.prefix } });
+    if (existing) return existing;
+    created.push(data.name);
+    return prisma.workflowTemplate.create({ data });
+  };
+  const fb = (specific?: string) => { const id = specific || r.fallbackUserId; return id ? { fallbackUserId: id } : {}; };
+  /** a step handled by the people of one structure: the given one, or the structure carrying `code` */
+  const dept = (code: string, id?: string) => ({ approverType: "DEPARTMENT", ...(id ? { departmentId: id } : {}), departmentCode: code, minRole: "MEMBER", ...fb() });
+  /** named people when the caller has them (demo), otherwise the generic rule with the fallback approver */
+  const people = (ids: string[] | undefined, generic: Record<string, unknown>) => (ids?.length ? { approverType: "USER", approverUserIds: ids } : { ...generic, ...fb() });
+
+  const COST_CENTRES = ["ZDHS (USAID)", "MICS (UNICEF)", "Government / Treasury", "Census", "Other donor"];
+  const RATES = { bb: 70, supplementary: 20, lunch: 15, dinner: 15, fieldDuty: 10 };
+
+  // 1. Application for Field Duty and Travelling & Subsistence Advance
+  const tsAdvance = await make({
+      orgId, name: "T&S Advance Application", category: "EXPENSE", prefix: "TSA", icon: "travel", color: "#1414D2", createdById: r.createdById,
+      description: "Application for Field Duty and Travelling & Subsistence Advance. Recommended by the Head of Section, certified by Finance, approved by the Director General / Head of Division.",
+      fields: j([
+        { key: "h1", label: "Section A — Basic information", type: "heading", width: "full" },
+        { key: "ecNumber", label: "E.C. / I.D. number", type: "text", required: true, width: "third", placeholder: "e.g. 6118542N" },
+        { key: "salaryGrade", label: "Salary grade", type: "text", required: true, width: "third" },
+        { key: "section", label: "Section", type: "department", required: true, width: "third", helpText: "The section you are attached to" },
+        { key: "destination", label: "Travel to (destination)", type: "text", required: true, width: "half", placeholder: "e.g. Kadoma" },
+        { key: "period", label: "Period of travel", type: "daterange", required: true, width: "half" },
+        { key: "purpose", label: "Purpose of journey", type: "textarea", required: true, width: "full", placeholder: "e.g. ZDHS report finalisation" },
+        { key: "costBorneBy", label: "Cost to be borne by", type: "select", options: COST_CENTRES, required: true, width: "half", helpText: "Funder or vote the advance is charged to. Also choose the matching project above." },
+        { key: "h2", label: "Section B — Breakdown of allowance", type: "heading", width: "full" },
+        { key: "breakdown", label: "Allowances requested", type: "table", required: true, minRows: 1, totalColumn: "total", width: "full", columns: [
+          { key: "item", label: "Item", type: "select", options: ["Bed & Breakfast", "Supplementary", "Lunch", "Dinner", "Field duty", "Other expenses"], required: true, width: 170 },
+          { key: "unit", label: "Nights / days", type: "select", options: ["Nights", "Days", "Item"], required: true, width: 110 },
+          { key: "number", label: "No.", type: "number", required: true, width: 80 },
+          { key: "rate", label: "Rate (USD)", type: "currency", required: true, width: 110 },
+          { key: "total", label: "Total (USD)", type: "computed", formula: "number * rate", sum: true, width: 120 },
+        ], helpText: `Standard rates: Bed & Breakfast ${RATES.bb}/night, Supplementary ${RATES.supplementary}/day, Lunch ${RATES.lunch}, Dinner ${RATES.dinner}, Field duty ${RATES.fieldDuty}/day.` },
+        { key: "h3", label: "Section C — Declaration by applicant", type: "heading", width: "full" },
+        { key: "declaration", label: "I undertake to clear this advance by production of receipts, claim form, air tickets and to pay back any remaining balance immediately on my return. I understand that should I fail to clear this advance within 10 days after my return, the Finance Section shall recover it from my salary and/or other immediate payments in terms of the Agency's policies.", type: "checkbox", required: true, width: "full" },
+      ]),
+      levels: j([
+        { id: "l1", order: 1, name: "Recommended by Head of Section", description: "Recommend / not recommend the application.", approverType: "DEPARTMENT_HEAD", mode: "ANY", slaHours: 24, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.headFallbackId) },
+        { id: "l2", order: 2, name: "Finance Section certification", description: "Certify the officer's advance account balance (state the balance in your comment).", ...dept("FIN", r.financeId), mode: "ANY", slaHours: 48, allowDelegate: false, allowReturn: true, requireComment: true, returnTo: 1 },
+        { id: "l3", order: 3, name: "Advance approval — Director General / Head of Division", description: "On the basis of the certification above the advance is approved / not approved.", ...people(r.directorIds, { approverType: "ROLE", approverRole: "DIRECTOR" }), mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, requireComment: false },
+        { id: "l4", order: 4, name: "Disbursement by Finance", description: "Pay out the advance and record it against the officer's advance account.", ...dept("FIN", r.financeId), mode: "ANY", slaHours: 72, allowDelegate: false, allowReturn: false },
+      ]),
+      settings: j({ titleTemplate: "T&S advance: {{destination}}", allowAttachments: true, allowRequesterCancel: true, costField: "breakdownTotal", requireProject: true, dueInDays: 7, advances: "open" }),
+  });
+
+  // 2. Travelling and Subsistence Expense Claim Form
+  const tsClaim = await make({
+      orgId, name: "T&S Expense Claim", category: "EXPENSE", prefix: "TSC", icon: "receipt", color: "#D7262D", createdById: r.createdById,
+      description: "Travelling and Subsistence Expense Claim. Certified by the Supervisor/Team Leader, checked and passed for payment by Finance, examined by Internal Audit.",
+      fields: j([
+        { key: "h1", label: "Claimant", type: "heading", width: "full" },
+        { key: "ecNumber", label: "E.C. / I.D. number", type: "text", required: true, width: "third" },
+        { key: "vendorNumber", label: "Vendor number", type: "text", width: "third" },
+        { key: "cellPhone", label: "Cell phone number", type: "text", required: true, width: "third" },
+        { key: "physicalAddress", label: "Physical address", type: "text", required: true, width: "full" },
+        { key: "stationedAt", label: "Stationed at", type: "text", required: true, width: "half", defaultValue: "Head Office" },
+        { key: "period", label: "Period covered by claim", type: "daterange", required: true, width: "half" },
+        { key: "campingEquipment", label: "Camping equipment", type: "select", options: ["Not been with camping equipment", "Been with camping equipment"], required: true, width: "half" },
+        { key: "fundedBy", label: "Cost centre / funder", type: "select", options: COST_CENTRES, required: true, width: "half" },
+        { key: "h2", label: "Journeys and subsistence (one row per day)", type: "heading", width: "full" },
+        { key: "itinerary", label: "Daily itinerary", type: "table", required: true, minRows: 1, totalColumn: "total", width: "full", columns: [
+          { key: "date", label: "Date", type: "date", required: true, width: 120 },
+          { key: "route", label: "Place from / to", type: "text", required: true, width: 160 },
+          { key: "depart", label: "Dep.", type: "text", width: 70 },
+          { key: "arrive", label: "Arr.", type: "text", width: 70 },
+          { key: "days", label: "Days/hrs", type: "number", width: 80 },
+          { key: "fieldDuty", label: "Field duty", type: "currency", width: 100 },
+          { key: "breakfast", label: "Breakfast", type: "currency", width: 100 },
+          { key: "lunch", label: "Lunch", type: "currency", width: 90 },
+          { key: "dinner", label: "Dinner", type: "currency", width: 90 },
+          { key: "accommodation", label: "Accommodation", type: "currency", width: 120 },
+          { key: "transport", label: "Transport", type: "currency", width: 100 },
+          { key: "supplementary", label: "Supplementary", type: "currency", width: 120 },
+          { key: "other", label: "Other (toll, visa…)", type: "currency", width: 120 },
+          { key: "total", label: "Total", type: "computed", formula: "fieldDuty + breakfast + lunch + dinner + accommodation + transport + supplementary + other", sum: true, width: 110 },
+          { key: "accommodationType", label: "Accommodation", type: "select", options: ["GVT", "Private", "Hotel", "Field camp"], width: 120 },
+        ], helpText: "State the purpose of each journey, mode of transport other than own vehicle, and class of accommodation in the Purpose field below." },
+        { key: "purpose", label: "Purpose of the journey(s), mode of transport and class of accommodation", type: "textarea", required: true, width: "full" },
+        { key: "h3", label: "Use of own vehicle", type: "heading", width: "full" },
+        { key: "ownVehicle", label: "Own vehicle used", type: "checkbox", width: "third" },
+        { key: "vehicleReg", label: "Vehicle registration number", type: "text", width: "third", visibleWhen: { field: "ownVehicle", op: "eq", value: true } },
+        { key: "vehicleKm", label: "Distance (km)", type: "number", width: "third", visibleWhen: { field: "ownVehicle", op: "eq", value: true } },
+        { key: "vehicleRate", label: "Rate per km (USD)", type: "currency", width: "third", visibleWhen: { field: "ownVehicle", op: "eq", value: true } },
+        { key: "vehicleAllowance", label: "Allowance for use of own vehicle (km × rate, USD)", type: "currency", width: "third", visibleWhen: { field: "ownVehicle", op: "eq", value: true } },
+        { key: "h4", label: "Advances received in respect of this claim", type: "heading", width: "full" },
+        { key: "advances", label: "Advances received", type: "table", minRows: 0, totalColumn: "amount", width: "full", columns: [
+          { key: "date", label: "Date", type: "date", width: 130 },
+          { key: "where", label: "Where received", type: "text", width: 200 },
+          { key: "reference", label: "Advance reference (TSA-…)", type: "text", width: 160 },
+          { key: "amount", label: "Amount (USD)", type: "currency", required: true, sum: true, width: 130 },
+        ] },
+        { key: "otherExpenses", label: "Other expenses not listed above (USD)", type: "currency", width: "half" },
+        { key: "certify", label: "I certify that the journeys stated were undertaken for the purposes stated and that this is a true claim for allowances and refunds payable to me in terms of the ZIMSTAT (Travelling and Subsistence) Regulations.", type: "checkbox", required: true, width: "full" },
+      ]),
+      levels: j([
+        { id: "c1", order: 1, name: "Certified correct — Supervisor / Team Leader", description: "Certify that the journeys stated were undertaken for the purposes stated.", approverType: "REQUESTER_MANAGER", mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true },
+        { id: "c2", order: 2, name: "Checked / certified not previously paid — Accounts", description: "Check arithmetic, receipts, advances deducted and that the claim has not been paid before. Enter the appropriation (cost centre, GL, project) in your comment.", ...dept("FIN", r.financeId), mode: "ANY", slaHours: 72, allowReturn: true, requireComment: true, returnTo: 1 },
+        { id: "c3", order: 3, name: "Passed for payment — Accountant / Deputy Director", ...people(r.payerIds, { approverType: "DEPARTMENT", departmentCode: "FIN", minRole: "MANAGER" }), mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, requireComment: true },
+        { id: "c4", order: 4, name: "Examined — Internal Audit", description: "Post-payment examination. Comment on any exceptions.", ...dept("AUD", r.auditId), mode: "ANY", slaHours: 168, allowDelegate: false, allowReturn: true, returnTo: 2 },
+      ]),
+      settings: j({ titleTemplate: "T&S claim: {{period}}", allowAttachments: true, requireAttachment: true, allowRequesterCancel: true, costField: "itineraryTotal", requireProject: true, dueInDays: 14, advances: "clear" }),
+  });
+
+  // 3. Application for Leave (Public Service form)
+  const leave = await make({
+      orgId, name: "Application for Leave", category: "LEAVE", prefix: "LV", icon: "clipboard", color: "#2F855A", createdById: r.createdById,
+      description: "Public Service Application for Leave (Second Schedule, s.34): vacation, sick, annual, special, without pay, urgent private affairs. Recommended by the supervisor, approved by the Head of Section, recorded by Registry.",
+      fields: j([
+        { key: "employeeCode", label: "Employee code number", type: "text", required: true, width: "third", helpText: "If the E.C. number or check digit is incorrect the form is rejected." },
+        { key: "checkDigit", label: "Check digit", type: "text", required: true, width: "third" },
+        { key: "station", label: "Station", type: "text", required: true, width: "third", defaultValue: "Head Office, Harare" },
+        { key: "leaveType", label: "Type of leave", type: "select", options: ["Vacation", "Sick", "Annual", "Special", "Without pay", "Urgent private affairs"], required: true, width: "half" },
+        { key: "dates", label: "From / to (inclusive)", type: "daterange", required: true, width: "half" },
+        { key: "daysRequired", label: "Number of days", type: "number", required: true, min: 0.5, width: "third", helpText: "Working days. Sick leave over three consecutive working days requires a medical certificate (attach it)." },
+        { key: "advanceOfSalary", label: "Advance of salary requested", type: "checkbox", width: "third", helpText: "Applications for advances of salary must reach the Salary Service Bureau at least six weeks before the leave starts." },
+        { key: "advanceMonths", label: "Number of months' advance", type: "number", width: "third", visibleWhen: { field: "advanceOfSalary", op: "eq", value: true } },
+        { key: "vacatingAccommodation", label: "I will be vacating Government accommodation", type: "checkbox", width: "half" },
+        { key: "accommodationDates", label: "Accommodation vacated from / to", type: "daterange", width: "half", visibleWhen: { field: "vacatingAccommodation", op: "eq", value: true } },
+        { key: "amended", label: "Amended / cancelled form (state original dates)", type: "text", width: "full", placeholder: "AMENDED/CANCELLED. ORIGINAL DATES WERE … TO …" },
+        { key: "notes", label: "Handover notes / contact while away", type: "textarea", width: "full" },
+      ]),
+      levels: j([
+        { id: "v1", order: 1, name: "Recommended — Supervisor", approverType: "REQUESTER_MANAGER", mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true },
+        { id: "v2", order: 2, name: "Approved — Head of Section / Office", approverType: "DEPARTMENT_HEAD", mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.leaveFallbackId) },
+        { id: "v3", order: 3, name: "Recorded and filed — Registry / HR", description: "Record the leave, update the leave register and file the form.", ...dept("HRA", r.hrId), mode: "ANY", slaHours: 72, allowDelegate: false, allowReturn: false },
+      ]),
+      settings: j({ titleTemplate: "{{leaveType}} leave: {{daysRequired}} days", allowAttachments: true, allowRequesterCancel: true, costField: "none" }),
+  });
+
+  // 4. Application for Annual Leave (off days)
+  const annual = await make({
+      orgId, name: "Application for Annual Leave (off days)", category: "LEAVE", prefix: "AL", icon: "leave", color: "#F0A020", createdById: r.createdById,
+      description: "Annual leave / off days against the 12-day yearly entitlement. Recommended by the supervisor, approved by the Head of Office, recorded and filed by Registry/Admin. The officer's balance is shown on the request.",
+      fields: j([
+        { key: "leaveType", label: "Type", type: "select", options: ["Annual (off days)"], required: true, width: "third", defaultValue: "Annual (off days)" },
+        { key: "daysRequired", label: "Number of days required", type: "number", required: true, min: 0.5, width: "third" },
+        { key: "dates", label: "On / from — to (both dates inclusive)", type: "daterange", required: true, width: "third" },
+        { key: "notes", label: "Notes", type: "textarea", width: "full", helpText: "N.B. If annual leave is taken in conjunction with vacation leave, any Saturday, Sunday or public holiday falling within the leave period must be included. If more than six working days are taken at any one time the above days must also be included." },
+      ]),
+      levels: j([
+        { id: "a1", order: 1, name: "Recommended — Supervisor", approverType: "REQUESTER_MANAGER", mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true },
+        { id: "a2", order: 2, name: "Approved — Head of Office", approverType: "DEPARTMENT_HEAD", mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.leaveFallbackId) },
+        { id: "a3", order: 3, name: "Recorded and filed — Registry / Admin", description: "Update the officer's leave record. The balance note is sent to the officer automatically.", ...dept("HRA", r.hrId), mode: "ANY", slaHours: 72, allowDelegate: false, allowReturn: false },
+      ]),
+      settings: j({ titleTemplate: "Annual leave: {{daysRequired}} days", allowAttachments: false, allowRequesterCancel: true, costField: "none" }),
+  });
+
+  // 5. Internal memo (general purpose)
+  const memo = await make({
+      orgId, name: "Internal memo", category: "MEMO", prefix: "MEMO", icon: "memo", color: "#722ed1", createdById: r.createdById,
+      description: "Circulate an internal memo for approval by the Head of Section, and by the Director General when marked for the Directorate.",
+      fields: j([
+        { key: "to", label: "To", type: "text", required: true, width: "half" },
+        { key: "subject", label: "Subject", type: "text", required: true, width: "half" },
+        { key: "body", label: "Memo", type: "richtext", required: true, width: "full" },
+        { key: "forDirectorate", label: "Requires Director General's approval", type: "checkbox", width: "half" },
+      ]),
+      levels: j([
+        { id: "m1", order: 1, name: "Head of Section", approverType: "DEPARTMENT_HEAD", mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.headFallbackId) },
+        { id: "m2", order: 2, name: "Director General", ...people(r.dgIds, { approverType: "DEPARTMENT", departmentCode: "DG", minRole: "DIRECTOR" }), mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, condition: { field: "forDirectorate", op: "eq", value: true } },
+      ]),
+      settings: j({ titleTemplate: "Memo: {{subject}}", allowAttachments: true, costField: "none" }),
+  });
+
+  // 6. Vehicle request (fleet): approved requests become trip bookings for the transport office
+  const vehicleReq = await make({
+      orgId, name: "Vehicle request", category: "OTHER", prefix: "VR", icon: "vehicle", color: "#0e7490", createdById: r.createdById,
+      description: "Request an Agency vehicle for official travel. Approved by the Head of Section, then the transport office assigns a vehicle and driver on the Fleet page.",
+      fields: j([
+        { key: "destination", label: "Destination", type: "text", required: true, width: "half" },
+        { key: "dates", label: "Travel dates (from – to)", type: "daterange", required: true, width: "half" },
+        { key: "purpose", label: "Purpose of travel", type: "textarea", required: true, width: "full" },
+        { key: "passengers", label: "Number of passengers (incl. driver)", type: "number", required: true, min: 1, max: 60, width: "half" },
+        { key: "needsDriver", label: "Driver required", type: "checkbox", width: "half" },
+        { key: "equipment", label: "Equipment / load to carry", type: "text", width: "full" },
+      ]),
+      levels: j([
+        { id: "v1", order: 1, name: "Approved — Head of Section", approverType: "DEPARTMENT_HEAD", mode: "ANY", slaHours: 24, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.headFallbackId) },
+        { id: "v2", order: 2, name: "Vehicle availability confirmed — Administration (transport)", description: "Confirm a vehicle can be made available; the booking is created automatically on approval.", ...dept("HRA", r.hrId), mode: "ANY", slaHours: 24, allowDelegate: false, allowReturn: true },
+      ]),
+      settings: j({ titleTemplate: "Vehicle: {{destination}}", allowAttachments: true, allowRequesterCancel: true, costField: "none", requireProject: false, createsTrip: true }),
+  });
+
+  return { tsAdvance, tsClaim, leave, annual, memo, vehicleReq, created };
+}

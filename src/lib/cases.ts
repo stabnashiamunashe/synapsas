@@ -4,7 +4,7 @@ import { prisma } from "./prisma";
 import { parseJson } from "./json";
 import { audit, notify } from "./notify";
 import { ApiError } from "./api";
-import { hasRole } from "./roles";
+import { ROLE_RANK, hasRole, isSectionScoped } from "./roles";
 import { sendCaseUpdateEmail } from "./emails";
 import { notifyReporterWhatsApp } from "./whatsapp/notify";
 import { descendantIds, headFor } from "./org";
@@ -42,7 +42,8 @@ async function outOfOffice(orgId: string, userIds: string[]) {
 export async function findLeastBusyAgent(orgId: string, departmentId: string | null | undefined, exclude: string[] = []) {
   if (departmentId) {
     const members = await prisma.user.findMany({ where: { orgId, isActive: true, departmentId, id: { notIn: exclude } }, select: { id: true, role: true } });
-    const agents = members.filter((m) => m.role === "MEMBER" || m.role === "MANAGER");
+    // officers, supervisors and managers take cases; directors and administrators are not auto-assigned
+    const agents = members.filter((m) => ["MEMBER", "SUPERVISOR", "MANAGER"].includes(m.role));
     if (agents.length) {
       const counts = await prisma.case.groupBy({ by: ["assigneeId"], where: { orgId, assigneeId: { in: agents.map((a) => a.id) }, status: { notIn: CASE_DONE } }, _count: { _all: true } });
       const open = new Map(counts.map((c) => [c.assigneeId, c._count._all]));
@@ -294,7 +295,7 @@ export async function caseScope(user: SessionUser) {
   // a head sees the cases of every department and unit under the structures they head
   const headed = u?.headOf.map((d) => d.id) || [];
   const depts = [...(headed.length ? await descendantIds(user.orgId, headed) : []), ...(u?.departmentId ? [u.departmentId] : [])];
-  if (user.role === "MANAGER") return { OR: [{ departmentId: { in: depts } }, { assigneeId: user.id }, { reporterUserId: user.id }] };
+  if (isSectionScoped(user.role)) return { OR: [{ departmentId: { in: depts } }, { assigneeId: user.id }, { reporterUserId: user.id }] };
   return { OR: [{ assigneeId: user.id }, { reporterUserId: user.id }] };
 }
 
@@ -312,4 +313,4 @@ export function serializeCase<T extends { slaDueAt: Date | null; status: string;
   return { ...c, customFields: parseJson<Record<string, unknown>>(c.customFields, {}), slaBreached: sla.breached, slaWarning: sla.warning, slaHoursRemaining: sla.hoursRemaining };
 }
 
-export const roleRank: Record<Role, number> = { MEMBER: 0, MANAGER: 1, ADMIN: 2, OWNER: 3 };
+export const roleRank: Record<Role, number> = ROLE_RANK;

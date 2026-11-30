@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { descendantIds } from "@/lib/org";
+import { isSectionScoped } from "@/lib/roles";
 import { getQuery, ok, withAuth } from "@/lib/api";
 import { hasRole } from "@/lib/auth";
 import type { Prisma } from "@prisma/client";
@@ -11,7 +13,8 @@ export const GET = withAuth(async (req, { user }) => {
     const me = await prisma.user.findUnique({ where: { id: user.id }, select: { departmentId: true, department: { select: { code: true, name: true } }, headOf: { select: { id: true } } } });
     const finance = me?.department?.code === "FIN" || /finance/i.test(me?.department?.name || "");
     if (!finance) {
-      if (user.role === "MANAGER") where.officer = { OR: [{ departmentId: { in: [...(me?.headOf.map((d) => d.id) || []), ...(me?.departmentId ? [me.departmentId] : [])] } }, { id: user.id }] };
+      // supervisors, managers and directors: their own structure and everything under the structures they head
+      if (isSectionScoped(user.role)) where.officer = { OR: [{ departmentId: { in: [...(await descendantIds(user.orgId, me?.headOf.map((d) => d.id) || [])), ...(me?.departmentId ? [me.departmentId] : [])] } }, { id: user.id }] };
       else where.userId = user.id;
     }
   }

@@ -116,7 +116,7 @@ function Notices() {
           </Space>
           <Form.Item name="body" label="Notice" rules={[{ required: true }]}><Input.TextArea autoSize={{ minRows: 6, maxRows: 18 }} placeholder="Plain text. Paragraphs and numbered points are kept as typed." /></Form.Item>
           <Form.Item name="departmentIds" label="Sections (leave empty for everyone)"><Select mode="multiple" allowClear showSearch optionFilterProp="label" options={(departments || []).map((d) => ({ value: d.id, label: orgLabel(d) }))} /></Form.Item>
-          <Form.Item name="roles" label="Roles (leave empty for all roles)"><Select mode="multiple" allowClear options={[{ value: "MEMBER", label: "Officers" }, { value: "MANAGER", label: "Heads of section" }, { value: "ADMIN", label: "Administrators" }, { value: "OWNER", label: "Director General" }]} /></Form.Item>
+          <Form.Item name="roles" label="Roles (leave empty for all roles)"><Select mode="multiple" allowClear options={[{ value: "MEMBER", label: "Officers" }, { value: "SUPERVISOR", label: "Supervisors" }, { value: "MANAGER", label: "Managers / heads of section" }, { value: "DIRECTOR", label: "Directors" }, { value: "ADMIN", label: "Administrators" }, { value: "OWNER", label: "Owners" }]} /></Form.Item>
           <Form.Item name="linkUrl" label="Link to the full document (optional)"><Input placeholder="https://" /></Form.Item>
         </Form>
       </Modal>

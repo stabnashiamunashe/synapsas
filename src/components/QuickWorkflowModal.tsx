@@ -6,6 +6,8 @@ import { nanoid } from "nanoid";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, useApi } from "@/lib/client";
+import { ROLE_LABELS } from "@/lib/roles";
+import { ROLES } from "@/lib/types";
 import { orgLabel } from "@/lib/orgTree";
 import { CATEGORY_LABELS, type ApproverType, type LevelDef, type Role, type TemplateCategory } from "@/lib/types";
 import { APPROVER_TYPES, type UserOption } from "./LevelSettingsForm";
@@ -108,7 +110,7 @@ export function QuickWorkflowModal({ open, onClose }: { open: boolean; onClose: 
                     <Select mode="multiple" showSearch optionFilterProp="label" placeholder="Choose the approver(s) for this stage" style={{ width: "100%" }} value={s.userIds || []} onChange={(userIds) => setStage(i, { userIds })}
                       options={(users || []).map((u) => ({ value: u.id, label: `${u.name} · ${u.role.toLowerCase()}` }))} />
                   ) : (
-                    <Select placeholder="Which role approves?" style={{ width: "100%" }} value={s.role} onChange={(role) => setStage(i, { role })} options={["OWNER", "ADMIN", "MANAGER", "MEMBER"].map((r) => ({ value: r, label: `Any ${r.toLowerCase()}` }))} />
+                    <Select placeholder="Which role approves?" style={{ width: "100%" }} value={s.role} onChange={(role) => setStage(i, { role })} options={ROLES.map((r) => ({ value: r, label: `Any ${ROLE_LABELS[r].toLowerCase()}` }))} />
                   )}
                 </div>
               )}

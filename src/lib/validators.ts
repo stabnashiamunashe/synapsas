@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { passwordProblems } from "./security";
 
-export const roleSchema = z.enum(["OWNER", "ADMIN", "MANAGER", "MEMBER"]);
+export const roleSchema = z.enum(["OWNER", "ADMIN", "DIRECTOR", "MANAGER", "SUPERVISOR", "MEMBER"]);
 export const prioritySchema = z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]);
 export const categorySchema = z.enum(["MEMO", "REQUISITION", "DOCUMENT", "LEAVE", "EXPENSE", "CUSTOM"]);
 
@@ -96,6 +96,7 @@ export const levelSchema = z.object({
   restrictToRequesterDepartment: z.boolean().optional(),
   fieldKey: z.string().optional(),
   departmentId: z.string().optional().nullable(),
+  departmentCode: z.string().max(40).optional().nullable(),
   minRole: roleSchema.optional(),
   mode: z.enum(["ANY", "ALL"]).default("ANY"),
   slaHours: z.number().min(0).optional().nullable(),
