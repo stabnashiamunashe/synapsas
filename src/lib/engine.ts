@@ -4,6 +4,7 @@ import { descendantIds, headFor } from "./org";
 import { ROLE_RANK } from "./roles";
 import { onRequestApproved } from "./advances";
 import { onTripRequestApproved } from "./fleet";
+import { onLeaveApproved } from "./leave";
 import { parseJson, toJson } from "./json";
 import { evaluateCondition, normaliseFormData, renderTemplate } from "./formula";
 import { extractCost } from "./cost";
@@ -201,6 +202,7 @@ async function advance(requestId: string, orgId: string, afterLevel: number) {
     // module hooks (never block the approval)
     await onRequestApproved(r.id).catch((e) => console.error("[advances] hook failed", e));
     await onTripRequestApproved(r.id).catch((e) => console.error("[fleet] hook failed", e));
+    await onLeaveApproved(r.id).catch((e) => console.error("[leave] balance note failed", e));
     return;
   }
   await dispatchWebhooks(orgId, "request.level_advanced", { ...publicRequest(r), level: next });

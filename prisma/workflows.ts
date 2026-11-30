@@ -33,13 +33,35 @@ export interface WorkflowRefs {
 }
 
 export const BASIC_WORKFLOW_PREFIXES = ["TSA", "TSC", "LV", "AL", "MEMO", "VR"] as const;
+/** The four paper forms the Agency supplied: T&S advance, T&S expense claim, Application for Leave, Annual Leave (off days). */
+export const FORM_WORKFLOW_PREFIXES = ["TSA", "TSC", "LV", "AL"] as const;
 
-/** Create the basic workflows that the organisation does not have yet (matched by reference prefix). */
-export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, r: WorkflowRefs) {
+/** A seeded workflow nobody has used or edited since it was created: safe to refresh or remove. */
+export function isUntouchedSeed(t: { version: number; counter: number; createdById: string | null; createdAt: Date; updatedAt: Date; _count: { requests: number } }, createdById: string) {
+  return t.version === 1 && t.counter === 0 && t.createdById === createdById && t._count.requests === 0 && Math.abs(t.updatedAt.getTime() - t.createdAt.getTime()) < 5000;
+}
+
+/**
+ * Create the basic workflows that the organisation does not have yet (matched by reference prefix).
+ * `only` limits the set (the clean install creates the four paper forms); a prefix left out comes back as null.
+ * `refreshUntouched` brings an existing, never used and never edited seeded workflow up to the current definition.
+ */
+export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, r: WorkflowRefs, opts: { only?: readonly string[]; refreshUntouched?: boolean } = {}) {
   const created: string[] = [];
+  const refreshed: string[] = [];
+  // callers that exclude a prefix with `only` must not use that key of the result
+  const LEFT_OUT = null as unknown as WorkflowTemplate;
   const make = async (data: Parameters<PrismaClient["workflowTemplate"]["create"]>[0]["data"] & { prefix: string; name: string }): Promise<WorkflowTemplate> => {
-    const existing = await prisma.workflowTemplate.findFirst({ where: { orgId, prefix: data.prefix } });
-    if (existing) return existing;
+    if (opts.only && !opts.only.includes(data.prefix)) return LEFT_OUT;
+    const existing = await prisma.workflowTemplate.findFirst({ where: { orgId, prefix: data.prefix }, include: { _count: { select: { requests: true } } } });
+    if (existing) {
+      const differs = existing.fields !== data.fields || existing.levels !== data.levels || existing.settings !== data.settings || existing.description !== data.description;
+      if (opts.refreshUntouched && differs && isUntouchedSeed(existing, r.createdById)) {
+        refreshed.push(data.name);
+        return prisma.workflowTemplate.update({ where: { id: existing.id }, data: { name: data.name, description: data.description, category: data.category, icon: data.icon, color: data.color, fields: data.fields, levels: data.levels, settings: data.settings } });
+      }
+      return existing;
+    }
     created.push(data.name);
     return prisma.workflowTemplate.create({ data });
   };
@@ -74,12 +96,12 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
           { key: "total", label: "Total (USD)", type: "computed", formula: "number * rate", sum: true, width: 120 },
         ], helpText: `Standard rates: Bed & Breakfast ${RATES.bb}/night, Supplementary ${RATES.supplementary}/day, Lunch ${RATES.lunch}, Dinner ${RATES.dinner}, Field duty ${RATES.fieldDuty}/day.` },
         { key: "h3", label: "Section C — Declaration by applicant", type: "heading", width: "full" },
-        { key: "declaration", label: "I undertake to clear this advance by production of receipts, claim form, air tickets and to pay back any remaining balance immediately on my return. I understand that should I fail to clear this advance within 10 days after my return, the Finance Section shall recover it from my salary and/or other immediate payments in terms of the Agency's policies.", type: "checkbox", required: true, width: "full" },
+        { key: "declaration", label: "I undertake to clear this advance by production of receipts, claim form, air tickets and pay back remaining balance in local or foreign currency (in case of foreign travel) immediately on my return. I understand that should I fail to clear this advance within 10 days after my return, the Finance Section shall automatically recover this from my salary and / or my other immediate payments in terms of the Agency's Policies.", type: "checkbox", required: true, width: "full" },
       ]),
       levels: j([
         { id: "l1", order: 1, name: "Recommended by Head of Section", description: "Recommend / not recommend the application.", approverType: "DEPARTMENT_HEAD", mode: "ANY", slaHours: 24, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.headFallbackId) },
         { id: "l2", order: 2, name: "Finance Section certification", description: "Certify the officer's advance account balance (state the balance in your comment).", ...dept("FIN", r.financeId), mode: "ANY", slaHours: 48, allowDelegate: false, allowReturn: true, requireComment: true, returnTo: 1 },
-        { id: "l3", order: 3, name: "Advance approval — Director General / Head of Division", description: "On the basis of the certification above the advance is approved / not approved.", ...people(r.directorIds, { approverType: "ROLE", approverRole: "DIRECTOR" }), mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, requireComment: false },
+        { id: "l3", order: 3, name: "Advance approval — Director General / Head of Division / Province", description: "On the basis of the certification above the advance is approved / not approved.", ...people(r.directorIds, { approverType: "ROLE", approverRole: "DIRECTOR" }), mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, requireComment: false },
         { id: "l4", order: 4, name: "Disbursement by Finance", description: "Pay out the advance and record it against the officer's advance account.", ...dept("FIN", r.financeId), mode: "ANY", slaHours: 72, allowDelegate: false, allowReturn: false },
       ]),
       settings: j({ titleTemplate: "T&S advance: {{destination}}", allowAttachments: true, allowRequesterCancel: true, costField: "breakdownTotal", requireProject: true, dueInDays: 7, advances: "open" }),
@@ -159,6 +181,8 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
         { key: "vacatingAccommodation", label: "I will be vacating Government accommodation", type: "checkbox", width: "half" },
         { key: "accommodationDates", label: "Accommodation vacated from / to", type: "daterange", width: "half", visibleWhen: { field: "vacatingAccommodation", op: "eq", value: true } },
         { key: "amended", label: "Amended / cancelled form (state original dates)", type: "text", width: "full", placeholder: "AMENDED/CANCELLED. ORIGINAL DATES WERE … TO …" },
+        { key: "deptStationCode", label: "Dept. & Stn. code no.", type: "text", width: "half", helpText: "As on your payslip, if known." },
+        { key: "addressOnLeave", label: "Address while on leave", type: "text", width: "half" },
         { key: "notes", label: "Handover notes / contact while away", type: "textarea", width: "full" },
       ]),
       levels: j([
@@ -182,7 +206,7 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
       levels: j([
         { id: "a1", order: 1, name: "Recommended — Supervisor", approverType: "REQUESTER_MANAGER", mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true },
         { id: "a2", order: 2, name: "Approved — Head of Office", approverType: "DEPARTMENT_HEAD", mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.leaveFallbackId) },
-        { id: "a3", order: 3, name: "Recorded and filed — Registry / Admin", description: "Update the officer's leave record. The balance note is sent to the officer automatically.", ...dept("HRA", r.hrId), mode: "ANY", slaHours: 72, allowDelegate: false, allowReturn: false },
+        { id: "a3", order: 3, name: "Recorded and filed — Registry / Admin", description: "Update the officer's leave record. On approval the balance note (days taken and days left out of the year's entitlement) goes to the officer, with a copy to the supervisor.", ...dept("HRA", r.hrId), mode: "ANY", slaHours: 72, allowDelegate: false, allowReturn: false },
       ]),
       settings: j({ titleTemplate: "Annual leave: {{daysRequired}} days", allowAttachments: false, allowRequesterCancel: true, costField: "none" }),
   });
@@ -223,5 +247,5 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
       settings: j({ titleTemplate: "Vehicle: {{destination}}", allowAttachments: true, allowRequesterCancel: true, costField: "none", requireProject: false, createsTrip: true }),
   });
 
-  return { tsAdvance, tsClaim, leave, annual, memo, vehicleReq, created };
+  return { tsAdvance, tsClaim, leave, annual, memo, vehicleReq, created, refreshed };
 }

@@ -1,5 +1,6 @@
 /**
- * Clean install: the Agency, one administrator account and the Agency's basic workflows (prisma/workflows.ts).
+ * Clean install: the Agency, one administrator account and the Agency's four form workflows (prisma/workflows.ts):
+ * T&S advance, T&S expense claim, Application for Leave and Application for Annual Leave (off days).
  * No demo officers, structures, requests, cases or figures.
  *
  *   ADMIN_EMAIL     administrator sign-in (default ict.admin@zimstat.co.zw)
@@ -16,7 +17,7 @@
 import { randomBytes } from "crypto";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { createBasicWorkflows } from "./workflows";
+import { FORM_WORKFLOW_PREFIXES, createBasicWorkflows, isUntouchedSeed } from "./workflows";
 
 const prisma = new PrismaClient();
 const j = (v: unknown) => JSON.stringify(v);
@@ -82,19 +83,35 @@ async function main() {
     if (!given) console.log(`Generated password (shown once, not stored anywhere else): ${password}`);
   }
 
-  // The Agency's basic workflows (T&S advance and claim, the two leave forms, internal memo, vehicle request), once.
-  // A marker in the organisation settings records that this ran, so a workflow the administrator later deletes or
-  // renames is not brought back by the next deploy. SEED_WORKFLOWS=0 skips it; SEED_WORKFLOWS=1 forces another pass.
+  // The Agency's workflows, once: the four paper forms it supplied (T&S advance, T&S expense claim, Application for
+  // Leave, Application for Annual Leave / off days). A marker in the organisation settings records that this ran, so a
+  // workflow the administrator later deletes or redesigns is not brought back by the next deploy.
+  //   SEED_WORKFLOWS=0    skip        SEED_WORKFLOWS=1    run another pass
+  //   SEED_WORKFLOWS=all  also create the internal memo and the vehicle request (used by the fleet page)
   const settings = JSON.parse((await prisma.organization.findUnique({ where: { id: org.id }, select: { settings: true } }))?.settings || "{}") as { seeded?: Record<string, string> };
   const want = process.env.SEED_WORKFLOWS;
-  if (want !== "0" && (want === "1" || !settings.seeded?.workflows)) {
-    const { created } = await createBasicWorkflows(prisma, org.id, { createdById: admin.id, fallbackUserId: admin.id });
-    settings.seeded = { ...(settings.seeded || {}), workflows: new Date().toISOString() };
+  const seeded = settings.seeded || {};
+  // an earlier version of this seed created six workflows and recorded no set: bring that install in line once
+  const legacy = !!seeded.workflows && !seeded.workflowSet;
+  if (want !== "0" && (want === "1" || want === "all" || !seeded.workflows || legacy)) {
+    const all = want === "all";
+    const { created, refreshed } = await createBasicWorkflows(prisma, org.id, { createdById: admin.id, fallbackUserId: admin.id }, { only: all ? undefined : FORM_WORKFLOW_PREFIXES, refreshUntouched: true });
+    if (created.length) console.log(`Workflows created (${created.length}): ${created.join(", ")}.`);
+    if (refreshed.length) console.log(`Workflows brought up to date (never used or edited): ${refreshed.join(", ")}.`);
+    if (legacy && !all) {
+      // the memo and vehicle request came from that earlier pass, not from the Agency's forms: remove them only if
+      // nobody has used or changed them (SEED_WORKFLOWS=all brings them back)
+      for (const t of await prisma.workflowTemplate.findMany({ where: { orgId: org.id, prefix: { in: ["MEMO", "VR"] } }, include: { _count: { select: { requests: true } } } })) {
+        if (isUntouchedSeed(t, admin.id)) { await prisma.workflowTemplate.delete({ where: { id: t.id } }); console.log(`Removed the unused "${t.name}" workflow added by the earlier seed.`); }
+        else console.log(`Kept "${t.name}": it has been used or edited.`);
+      }
+    }
+    if (!created.length && !refreshed.length) console.log("Workflows already present.");
+    settings.seeded = { ...seeded, workflows: new Date().toISOString(), workflowSet: all ? "all" : seeded.workflowSet === "all" ? "all" : "forms" };
     await prisma.organization.update({ where: { id: org.id }, data: { settings: j(settings) } });
-    console.log(created.length ? `Workflows created (${created.length}): ${created.join(", ")}.` : "Basic workflows already present.");
-    if (created.length) console.log(`Steps that cannot be resolved yet go to ${ADMIN_EMAIL}. Give the Finance, Internal Audit and Registry/HR structures the codes FIN, AUD and HRA, the Director General's office the code DG, set heads and line managers, and the workflows route themselves.`);
+    if (created.length) console.log(`Steps that cannot be resolved yet go to ${ADMIN_EMAIL}. Give the Finance, Internal Audit and Registry/HR structures the codes FIN, AUD and HRA, set heads and line managers, give directors the Director role, and the workflows route themselves.`);
   } else {
-    console.log("Basic workflows: seeded earlier, left as they are.");
+    console.log("Workflows: seeded earlier, left as they are.");
   }
   const users = await prisma.user.count({ where: { orgId: org.id } });
   console.log(`Accounts in ${org.name}: ${users}`);
