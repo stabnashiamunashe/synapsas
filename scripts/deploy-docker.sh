@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 # The one command to run on the server. Pulls the latest code, rebuilds and restarts the Docker stack (app on :3443,
-# PostgreSQL 16), waits until the app has synced the database schema, and makes sure the organisation and the
-# administrator account exist (prisma/seed-admin.ts; nothing else is seeded).
+# PostgreSQL 16), waits until the app has synced the database schema, and runs the clean-install seed
+# (prisma/seed-admin.ts: the organisation, the administrator and the Agency's four form workflows; idempotent).
 #   bash scripts/deploy-docker.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+# Pull first, then start again from the version just pulled: bash reads a script as it runs, so carrying on in a file
+# that git has just rewritten would execute a mix of old and new lines.
+if [ "${1:-}" != "--pulled" ]; then
+  echo "==> Pulling latest code"
+  git pull --ff-only
+  exec bash "$0" --pulled
+fi
 
 if [ ! -f .env ]; then
   cp .env.docker.example .env
@@ -22,11 +30,13 @@ if grep -Eq '^DB_PASSWORD=.*[^A-Za-z0-9_.-]' .env; then
   exit 1
 fi
 
-echo "==> Pulling latest code"
-git pull --ff-only
+echo "==> Building images (app and seed)"
+# The seed service sits behind a profile, so a plain `up --build` never rebuilds it and `run` would keep using the
+# image from the first deploy, i.e. an old copy of the seed scripts. Build both explicitly on every deploy.
+docker compose --profile seed build
 
-echo "==> Building and starting containers"
-docker compose up -d --build --remove-orphans
+echo "==> Starting containers"
+docker compose up -d --remove-orphans
 
 echo "==> Waiting for the app to come up (it syncs the database schema on start)"
 app_id="$(docker compose ps -q app)"
@@ -42,8 +52,11 @@ if [ "${state:-}" != "healthy" ]; then
   echo "The app is not healthy yet (state: ${state:-unknown}). Continuing; check 'docker compose logs app' if it stays that way."
 fi
 
-echo "==> Making sure the organisation and the administrator account exist"
-docker compose --profile seed run --rm seed
+echo "==> Seed: organisation, administrator and the four form workflows (creates only what is missing)"
+if ! docker compose --profile seed run --rm seed; then
+  echo "The seed step failed (see the lines above). The app is running; fix the cause and re-run this script."
+  exit 1
+fi
 
 echo "==> Pruning old images"
 docker image prune -f >/dev/null
