@@ -118,6 +118,7 @@ export type ApproverType =
   | "ROLE" // everyone with a role (optionally limited to requester's department)
   | "DEPARTMENT_HEAD" // head of the requester's department
   | "REQUESTER_MANAGER" // requester's line manager
+  | "LINE_ROLE" // the requester's supervisor, manager or director (approverRole) through the reporting line; see lineApprovers
   | "FIELD_USER" // user chosen in a form field of type "user"
   | "FIELD_DEPARTMENT_HEAD" // head of department chosen in a "department" field
   | "DEPARTMENT"; // any active member of a named section/department (e.g. Finance Section, Registry, Internal Audit)
@@ -130,6 +131,8 @@ export interface LevelDef {
   approverType: ApproverType;
   approverUserIds?: string[];
   approverRole?: Role;
+  /** for approverType LINE_ROLE: when nobody holds that level, go to the nearest level above instead of skipping the step */
+  orAbove?: boolean;
   restrictToRequesterDepartment?: boolean;
   fieldKey?: string;
   /** for approverType DEPARTMENT: the section whose members act at this level (optionally only those with at least this role) */

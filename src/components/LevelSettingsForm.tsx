@@ -9,6 +9,7 @@ import { orgLabel } from "@/lib/orgTree";
 import { ConditionEditor } from "./ConditionEditor";
 
 export const APPROVER_TYPES: { value: ApproverType; label: string; hint: string; short: string }[] = [
+  { value: "LINE_ROLE", label: "Requester's supervisor, manager or director", short: "Reporting line", hint: "Follows the line Officer → Supervisor → Manager → Director through the requester's line managers and their unit, department and division. When nobody holds the level (for example there is no supervisor) the step is skipped, or goes to the next level up." },
   { value: "REQUESTER_MANAGER", label: "Requester's line manager", short: "Line manager", hint: "Uses the manager set on the requester's profile." },
   { value: "DEPARTMENT_HEAD", label: "Requester's department head", short: "Dept. head", hint: "Uses the head of the requester's department." },
   { value: "USER", label: "Specific user(s)", short: "Named users", hint: "Pick one or more named approvers." },
@@ -54,6 +55,12 @@ export function LevelSettingsForm({ level: l, fields, users, levels = [], onChan
       )}
       {l.approverType === "FIELD_DEPARTMENT_HEAD" && (
         <Col span={24} style={{ marginTop: 10 }}><label className="muted">Form field</label><Select style={{ width: "100%" }} value={l.fieldKey} onChange={(fieldKey) => update({ fieldKey })} options={deptFields.map((f) => ({ value: f.key, label: f.label }))} notFoundContent="Add a Department picker field first" /></Col>
+      )}
+      {l.approverType === "LINE_ROLE" && (
+        <>
+          <Col xs={24} md={12} style={{ marginTop: 10 }}><label className="muted">Level in the reporting line</label><Select style={{ width: "100%" }} value={l.approverRole || "SUPERVISOR"} onChange={(approverRole) => update({ approverRole })} options={(["SUPERVISOR", "MANAGER", "DIRECTOR"] as Role[]).map((r) => ({ value: r, label: `The requester's ${ROLE_LABELS[r].toLowerCase()}` }))} /></Col>
+          <Col xs={24} md={12} style={{ marginTop: 10 }}><label className="muted">When nobody holds that level</label><Select style={{ width: "100%" }} value={l.orAbove ? "up" : "skip"} onChange={(v) => update({ orAbove: v === "up" })} options={[{ value: "skip", label: "Skip this step" }, { value: "up", label: "Go to the next level up" }]} /></Col>
+        </>
       )}
       {l.approverType === "DEPARTMENT" && (
         <>
@@ -119,6 +126,7 @@ export function describeApprover(l: LevelDef, users?: UserOption[]) {
     case "ROLE": return `Every ${ROLE_LABELS[l.approverRole || "MANAGER"].toLowerCase()}${l.restrictToRequesterDepartment ? " in requester's dept." : ""}`;
     case "DEPARTMENT_HEAD": return "Requester's department head";
     case "REQUESTER_MANAGER": return "Requester's line manager";
+    case "LINE_ROLE": return `Requester's ${ROLE_LABELS[l.approverRole || "SUPERVISOR"].toLowerCase()}${l.orAbove ? ", or the next level up" : " (skipped when there is none)"}`;
     case "FIELD_USER": return `Person from field "${l.fieldKey || "?"}"`;
     case "FIELD_DEPARTMENT_HEAD": return `Head of section from field "${l.fieldKey || "?"}"`;
     case "DEPARTMENT": return `${l.minRole && l.minRole !== "MEMBER" ? `${ROLE_LABELS[l.minRole]}s and above in` : "Any officer in"} ${departmentName(l.departmentId) || (l.departmentCode ? `the structure with code ${l.departmentCode}` : "the section")}`;

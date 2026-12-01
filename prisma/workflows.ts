@@ -10,11 +10,13 @@
  *
  * Approvers are resolved from the organisation, not from named people, so the workflows work on an empty system and
  * route correctly as it is filled in:
- *   - "Head of Section" steps use the head of the requester's unit, department or division (nearest head above);
- *   - "Supervisor" steps use the requester's line manager;
+ *   - line approvals follow the reporting line Officer -> Supervisor -> Manager -> Director (src/lib/org.ts
+ *     lineApprovers): "Supervisor" steps go to the requester's supervisor and are skipped when there is none;
+ *     "Head of Section / Office" steps go to their manager, or to the director when there is no manager; the advance
+ *     approval goes to their director. The claim's "Supervisor / Team Leader" certification goes to the supervisor,
+ *     or the next level up when there is none;
  *   - Finance, Internal Audit and Registry/HR steps go to the structure whose code is FIN, AUD or HRA;
- *   - the advance approval goes to anyone with the Director role; the memo's Director General step to Directors
- *     placed in the structure with code DG;
+ *   - the memo's Director General step goes to Directors placed in the structure with code DG;
  *   - while a step resolves to nobody, it goes to `fallbackUserId` (the administrator on a clean install) instead of
  *     being skipped.
  * The demo seed passes real ids (`financeId`, `directorIds`, ...) and gets the same routing it always had.
@@ -35,6 +37,8 @@ export interface WorkflowRefs {
 export const BASIC_WORKFLOW_PREFIXES = ["TSA", "TSC", "LV", "AL", "MEMO", "VR"] as const;
 /** The four paper forms the Agency supplied: T&S advance, T&S expense claim, Application for Leave, Annual Leave (off days). */
 export const FORM_WORKFLOW_PREFIXES = ["TSA", "TSC", "LV", "AL"] as const;
+/** Bumped when the definitions change, so installs whose seeded workflows were never edited are brought up to date once. */
+export const WORKFLOW_REV = 2;
 
 /** A seeded workflow nobody has used or edited since it was created: safe to refresh or remove. */
 export function isUntouchedSeed(t: { version: number; counter: number; createdById: string | null; createdAt: Date; updatedAt: Date; _count: { requests: number } }, createdById: string) {
@@ -46,7 +50,7 @@ export function isUntouchedSeed(t: { version: number; counter: number; createdBy
  * `only` limits the set (the clean install creates the four paper forms); a prefix left out comes back as null.
  * `refreshUntouched` brings an existing, never used and never edited seeded workflow up to the current definition.
  */
-export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, r: WorkflowRefs, opts: { only?: readonly string[]; refreshUntouched?: boolean } = {}) {
+export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, r: WorkflowRefs, opts: { only?: readonly string[]; refreshUntouched?: boolean; createMissing?: boolean } = {}) {
   const created: string[] = [];
   const refreshed: string[] = [];
   // callers that exclude a prefix with `only` must not use that key of the result
@@ -58,10 +62,12 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
       const differs = existing.fields !== data.fields || existing.levels !== data.levels || existing.settings !== data.settings || existing.description !== data.description;
       if (opts.refreshUntouched && differs && isUntouchedSeed(existing, r.createdById)) {
         refreshed.push(data.name);
-        return prisma.workflowTemplate.update({ where: { id: existing.id }, data: { name: data.name, description: data.description, category: data.category, icon: data.icon, color: data.color, fields: data.fields, levels: data.levels, settings: data.settings } });
+        return prisma.workflowTemplate.update({ where: { id: existing.id }, data: { name: data.name, description: data.description, category: data.category, icon: data.icon, color: data.color, fields: data.fields, levels: data.levels, settings: data.settings, updatedAt: existing.createdAt } }); // still counts as untouched
       }
       return existing;
     }
+    // a later pass only refreshes: a workflow the administrator deleted stays deleted
+    if (opts.createMissing === false) return LEFT_OUT;
     created.push(data.name);
     return prisma.workflowTemplate.create({ data });
   };
@@ -99,9 +105,9 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
         { key: "declaration", label: "I undertake to clear this advance by production of receipts, claim form, air tickets and pay back remaining balance in local or foreign currency (in case of foreign travel) immediately on my return. I understand that should I fail to clear this advance within 10 days after my return, the Finance Section shall automatically recover this from my salary and / or my other immediate payments in terms of the Agency's Policies.", type: "checkbox", required: true, width: "full" },
       ]),
       levels: j([
-        { id: "l1", order: 1, name: "Recommended by Head of Section", description: "Recommend / not recommend the application.", approverType: "DEPARTMENT_HEAD", mode: "ANY", slaHours: 24, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.headFallbackId) },
+        { id: "l1", order: 1, name: "Recommended by Head of Section", description: "Recommend / not recommend the application.", approverType: "LINE_ROLE", approverRole: "MANAGER", orAbove: true, mode: "ANY", slaHours: 24, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.headFallbackId) },
         { id: "l2", order: 2, name: "Finance Section certification", description: "Certify the officer's advance account balance (state the balance in your comment).", ...dept("FIN", r.financeId), mode: "ANY", slaHours: 48, allowDelegate: false, allowReturn: true, requireComment: true, returnTo: 1 },
-        { id: "l3", order: 3, name: "Advance approval — Director General / Head of Division / Province", description: "On the basis of the certification above the advance is approved / not approved.", ...people(r.directorIds, { approverType: "ROLE", approverRole: "DIRECTOR" }), mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, requireComment: false },
+        { id: "l3", order: 3, name: "Advance approval — Director General / Head of Division / Province", description: "On the basis of the certification above the advance is approved / not approved.", ...people(r.directorIds, { approverType: "LINE_ROLE", approverRole: "DIRECTOR" }), mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, requireComment: false },
         { id: "l4", order: 4, name: "Disbursement by Finance", description: "Pay out the advance and record it against the officer's advance account.", ...dept("FIN", r.financeId), mode: "ANY", slaHours: 72, allowDelegate: false, allowReturn: false },
       ]),
       settings: j({ titleTemplate: "T&S advance: {{destination}}", allowAttachments: true, allowRequesterCancel: true, costField: "breakdownTotal", requireProject: true, dueInDays: 7, advances: "open" }),
@@ -157,7 +163,7 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
         { key: "certify", label: "I certify that the journeys stated were undertaken for the purposes stated and that this is a true claim for allowances and refunds payable to me in terms of the ZIMSTAT (Travelling and Subsistence) Regulations.", type: "checkbox", required: true, width: "full" },
       ]),
       levels: j([
-        { id: "c1", order: 1, name: "Certified correct — Supervisor / Team Leader", description: "Certify that the journeys stated were undertaken for the purposes stated.", approverType: "REQUESTER_MANAGER", mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true },
+        { id: "c1", order: 1, name: "Certified correct — Supervisor / Team Leader", description: "Certify that the journeys stated were undertaken for the purposes stated.", approverType: "LINE_ROLE", approverRole: "SUPERVISOR", orAbove: true, mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true },
         { id: "c2", order: 2, name: "Checked / certified not previously paid — Accounts", description: "Check arithmetic, receipts, advances deducted and that the claim has not been paid before. Enter the appropriation (cost centre, GL, project) in your comment.", ...dept("FIN", r.financeId), mode: "ANY", slaHours: 72, allowReturn: true, requireComment: true, returnTo: 1 },
         { id: "c3", order: 3, name: "Passed for payment — Accountant / Deputy Director", ...people(r.payerIds, { approverType: "DEPARTMENT", departmentCode: "FIN", minRole: "MANAGER" }), mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, requireComment: true },
         { id: "c4", order: 4, name: "Examined — Internal Audit", description: "Post-payment examination. Comment on any exceptions.", ...dept("AUD", r.auditId), mode: "ANY", slaHours: 168, allowDelegate: false, allowReturn: true, returnTo: 2 },
@@ -186,8 +192,8 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
         { key: "notes", label: "Handover notes / contact while away", type: "textarea", width: "full" },
       ]),
       levels: j([
-        { id: "v1", order: 1, name: "Recommended — Supervisor", approverType: "REQUESTER_MANAGER", mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true },
-        { id: "v2", order: 2, name: "Approved — Head of Section / Office", approverType: "DEPARTMENT_HEAD", mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.leaveFallbackId) },
+        { id: "v1", order: 1, name: "Recommended — Supervisor", approverType: "LINE_ROLE", approverRole: "SUPERVISOR", mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true },
+        { id: "v2", order: 2, name: "Approved — Head of Section / Office", approverType: "LINE_ROLE", approverRole: "MANAGER", orAbove: true, mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.leaveFallbackId) },
         { id: "v3", order: 3, name: "Recorded and filed — Registry / HR", description: "Record the leave, update the leave register and file the form.", ...dept("HRA", r.hrId), mode: "ANY", slaHours: 72, allowDelegate: false, allowReturn: false },
       ]),
       settings: j({ titleTemplate: "{{leaveType}} leave: {{daysRequired}} days", allowAttachments: true, allowRequesterCancel: true, costField: "none" }),
@@ -204,8 +210,8 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
         { key: "notes", label: "Notes", type: "textarea", width: "full", helpText: "N.B. If annual leave is taken in conjunction with vacation leave, any Saturday, Sunday or public holiday falling within the leave period must be included. If more than six working days are taken at any one time the above days must also be included." },
       ]),
       levels: j([
-        { id: "a1", order: 1, name: "Recommended — Supervisor", approverType: "REQUESTER_MANAGER", mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true },
-        { id: "a2", order: 2, name: "Approved — Head of Office", approverType: "DEPARTMENT_HEAD", mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.leaveFallbackId) },
+        { id: "a1", order: 1, name: "Recommended — Supervisor", approverType: "LINE_ROLE", approverRole: "SUPERVISOR", mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true },
+        { id: "a2", order: 2, name: "Approved — Head of Office", approverType: "LINE_ROLE", approverRole: "MANAGER", orAbove: true, mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.leaveFallbackId) },
         { id: "a3", order: 3, name: "Recorded and filed — Registry / Admin", description: "Update the officer's leave record. On approval the balance note (days taken and days left out of the year's entitlement) goes to the officer, with a copy to the supervisor.", ...dept("HRA", r.hrId), mode: "ANY", slaHours: 72, allowDelegate: false, allowReturn: false },
       ]),
       settings: j({ titleTemplate: "Annual leave: {{daysRequired}} days", allowAttachments: false, allowRequesterCancel: true, costField: "none" }),
@@ -222,7 +228,7 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
         { key: "forDirectorate", label: "Requires Director General's approval", type: "checkbox", width: "half" },
       ]),
       levels: j([
-        { id: "m1", order: 1, name: "Head of Section", approverType: "DEPARTMENT_HEAD", mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.headFallbackId) },
+        { id: "m1", order: 1, name: "Head of Section", approverType: "LINE_ROLE", approverRole: "MANAGER", orAbove: true, mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.headFallbackId) },
         { id: "m2", order: 2, name: "Director General", ...people(r.dgIds, { approverType: "DEPARTMENT", departmentCode: "DG", minRole: "DIRECTOR" }), mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, condition: { field: "forDirectorate", op: "eq", value: true } },
       ]),
       settings: j({ titleTemplate: "Memo: {{subject}}", allowAttachments: true, costField: "none" }),
@@ -241,7 +247,7 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
         { key: "equipment", label: "Equipment / load to carry", type: "text", width: "full" },
       ]),
       levels: j([
-        { id: "v1", order: 1, name: "Approved — Head of Section", approverType: "DEPARTMENT_HEAD", mode: "ANY", slaHours: 24, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.headFallbackId) },
+        { id: "v1", order: 1, name: "Approved — Head of Section", approverType: "LINE_ROLE", approverRole: "MANAGER", orAbove: true, mode: "ANY", slaHours: 24, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.headFallbackId) },
         { id: "v2", order: 2, name: "Vehicle availability confirmed — Administration (transport)", description: "Confirm a vehicle can be made available; the booking is created automatically on approval.", ...dept("HRA", r.hrId), mode: "ANY", slaHours: 24, allowDelegate: false, allowReturn: true },
       ]),
       settings: j({ titleTemplate: "Vehicle: {{destination}}", allowAttachments: true, allowRequesterCancel: true, costField: "none", requireProject: false, createsTrip: true }),

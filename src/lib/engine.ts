@@ -1,6 +1,6 @@
 // Workflow engine: level resolution, submission, approve/reject/return/delegate, escalation.
 import { prisma } from "./prisma";
-import { descendantIds, headFor } from "./org";
+import { descendantIds, headFor, lineApprovers } from "./org";
 import { ROLE_RANK } from "./roles";
 import { onRequestApproved } from "./advances";
 import { onTripRequestApproved } from "./fleet";
@@ -90,6 +90,10 @@ export async function resolveApprovers(
     case "REQUESTER_MANAGER":
       ids = r.requester.managerId ? [r.requester.managerId] : [];
       break;
+    case "LINE_ROLE":
+      // Officer -> Supervisor -> Manager -> Director: whoever holds that level above the requester; nobody = step skipped
+      ids = await lineApprovers(orgId, r.requesterId, level.approverRole || "SUPERVISOR", !!level.orAbove);
+      break;
     case "FIELD_USER": {
       const v = level.fieldKey ? data[level.fieldKey] : null;
       ids = Array.isArray(v) ? v.map(String) : v ? [String(v)] : [];
@@ -143,7 +147,14 @@ async function startLevel(r: RequestWithRels, levelOrder: number) {
   const level = snap.levels.find((l) => l.order === levelOrder);
   if (!level) throw new ApiError(500, `Level ${levelOrder} not found in snapshot`);
   const data = parseJson<Record<string, unknown>>(r.data, {});
-  const approvers = await resolveApprovers(level, r, data);
+  let approvers = await resolveApprovers(level, r, data);
+  let skipReason = level.approverType === "LINE_ROLE" ? "nobody holds that level in the requester's reporting line" : "no approver could be resolved";
+  if (approvers.length && level.approverType === "LINE_ROLE") {
+    // the same person does not sign twice up the line (e.g. no manager, so the director already acted at the manager step)
+    const earlier = snap.levels.filter((l) => l.approverType === "LINE_ROLE" && l.order < levelOrder).map((l) => l.order);
+    const done = earlier.length ? await prisma.requestApproval.findMany({ where: { requestId: r.id, levelOrder: { in: earlier }, status: "APPROVED", approverId: { in: approvers } }, select: { approverId: true } }) : [];
+    if (done.length && approvers.every((a) => done.some((d) => d.approverId === a))) { approvers = []; skipReason = "already approved by the same person at an earlier step"; }
+  }
   if (!approvers.length) {
     // Nobody can approve this level: auto-skip with a system comment so nothing gets stuck.
     await prisma.comment.create({
@@ -151,7 +162,7 @@ async function startLevel(r: RequestWithRels, levelOrder: number) {
         requestId: r.id,
         userId: r.requesterId,
         isSystem: true,
-        body: `Level "${level.name}" was skipped automatically: no approver could be resolved.`,
+        body: `Level "${level.name}" was skipped automatically: ${skipReason}.`,
       },
     });
     return advance(r.id, r.orgId, levelOrder);

@@ -11,7 +11,7 @@ export interface ApprovalRow {
 }
 
 const APPROVER_TYPE_LABEL: Record<string, string> = {
-  USER: "Named approver(s)", ROLE: "By role", DEPARTMENT_HEAD: "Department head", REQUESTER_MANAGER: "Line manager",
+  USER: "Named approver(s)", ROLE: "By role", DEPARTMENT_HEAD: "Department head", REQUESTER_MANAGER: "Line manager", LINE_ROLE: "Reporting line", DEPARTMENT: "Section",
   FIELD_USER: "Chosen on the form", FIELD_DEPARTMENT_HEAD: "Head of chosen department",
 };
 

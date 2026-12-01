@@ -17,7 +17,7 @@
 import { randomBytes } from "crypto";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { FORM_WORKFLOW_PREFIXES, createBasicWorkflows, isUntouchedSeed } from "./workflows";
+import { FORM_WORKFLOW_PREFIXES, WORKFLOW_REV, createBasicWorkflows, isUntouchedSeed } from "./workflows";
 
 const prisma = new PrismaClient();
 const j = (v: unknown) => JSON.stringify(v);
@@ -93,9 +93,14 @@ async function main() {
   const seeded = settings.seeded || {};
   // an earlier version of this seed created six workflows and recorded no set: bring that install in line once
   const legacy = !!seeded.workflows && !seeded.workflowSet;
-  if (want !== "0" && (want === "1" || want === "all" || !seeded.workflows || legacy)) {
+  // the definitions changed since this install was seeded (for example routing through the reporting line): refresh
+  // the workflows nobody has edited or used, and create nothing, so a workflow that was deleted stays deleted
+  const outdated = !!seeded.workflows && Number(seeded.workflowRev || 1) < WORKFLOW_REV;
+  const first = !seeded.workflows;
+  const forced = want === "1" || want === "all";
+  if (want !== "0" && (forced || first || legacy || outdated)) {
     const all = want === "all";
-    const { created, refreshed } = await createBasicWorkflows(prisma, org.id, { createdById: admin.id, fallbackUserId: admin.id }, { only: all ? undefined : FORM_WORKFLOW_PREFIXES, refreshUntouched: true });
+    const { created, refreshed } = await createBasicWorkflows(prisma, org.id, { createdById: admin.id, fallbackUserId: admin.id }, { only: all ? undefined : FORM_WORKFLOW_PREFIXES, refreshUntouched: true, createMissing: first || forced });
     if (created.length) console.log(`Workflows created (${created.length}): ${created.join(", ")}.`);
     if (refreshed.length) console.log(`Workflows brought up to date (never used or edited): ${refreshed.join(", ")}.`);
     if (legacy && !all) {
@@ -106,8 +111,8 @@ async function main() {
         else console.log(`Kept "${t.name}": it has been used or edited.`);
       }
     }
-    if (!created.length && !refreshed.length) console.log("Workflows already present.");
-    settings.seeded = { ...seeded, workflows: new Date().toISOString(), workflowSet: all ? "all" : seeded.workflowSet === "all" ? "all" : "forms" };
+    if (!created.length && !refreshed.length) console.log(outdated ? "Workflows: newer definitions exist, but yours have been used or edited, so they were left as they are." : "Workflows already present.");
+    settings.seeded = { ...seeded, workflows: new Date().toISOString(), workflowSet: all ? "all" : seeded.workflowSet === "all" ? "all" : "forms", workflowRev: String(WORKFLOW_REV) };
     await prisma.organization.update({ where: { id: org.id }, data: { settings: j(settings) } });
     if (created.length) console.log(`Steps that cannot be resolved yet go to ${ADMIN_EMAIL}. Give the Finance, Internal Audit and Registry/HR structures the codes FIN, AUD and HRA, set heads and line managers, give directors the Director role, and the workflows route themselves.`);
   } else {
