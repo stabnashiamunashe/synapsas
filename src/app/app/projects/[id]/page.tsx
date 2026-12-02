@@ -1,6 +1,7 @@
 "use client";
 
 import { Alert, App, Button, Card, Col, DatePicker, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Progress, Row, Select, Skeleton, Space, Table, Typography } from "antd";
+import { ProjectPlacementFields } from "@/components/ProjectPlacementFields";
 import { ArrowLeftOutlined, DownloadOutlined, EditOutlined, FolderOpenOutlined, PlusOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import Link from "next/link";
@@ -54,14 +55,15 @@ export default function ProjectDetailPage() {
             <div className="title-row">
               <Typography.Title level={3} className="page-title"><span className="mono muted" style={{ fontWeight: 400, marginRight: 8 }}>{p.code}</span>{p.name}</Typography.Title>
               <StatusTag status={p.status} />
+              {(!p.fundCentre || !p.division) && <span className="pill pill-red">{!p.fundCentre && !p.division ? "Fund centre and division not set" : !p.fundCentre ? "Fund centre not set" : "Division not set"}</span>}
             </div>
-            <div className="muted">{p.owner ? `Owner: ${p.owner.name} · ` : ""}{p.startsAt || p.endsAt ? `${formatDate(p.startsAt)} → ${formatDate(p.endsAt)} · ` : ""}{s.requests} request{s.requests === 1 ? "" : "s"}</div>
+            <div className="muted">{p.fundCentre && p.division ? `${p.fundCentre} · ${p.division.name} · ` : ""}{p.owner ? `Owner: ${p.owner.name} · ` : ""}{p.startsAt || p.endsAt ? `${formatDate(p.startsAt)} → ${formatDate(p.endsAt)} · ` : ""}{s.requests} request{s.requests === 1 ? "" : "s"}</div>
           </div>
         </div>
         <Space wrap>
           <Button icon={<DownloadOutlined />} onClick={() => downloadUrl(`/api/projects/${p.id}/export`)}>Export CSV</Button>
           {["ACTIVE", "ON_HOLD"].includes(p.status) && <Link href={`/app/requests/new?project=${p.id}`}><Button className="btn-tint btn-green" icon={<PlusOutlined />}>New request on this project</Button></Link>}
-          {canManage && <Button icon={<EditOutlined />} onClick={() => { form.setFieldsValue({ ...p, dates: p.startsAt || p.endsAt ? [p.startsAt ? dayjs(p.startsAt) : null, p.endsAt ? dayjs(p.endsAt) : null] : undefined }); setEditing(true); }}>Edit</Button>}
+          {canManage && <Button icon={<EditOutlined />} onClick={() => { form.setFieldsValue({ ...p, fundCentre: p.fundCentre || undefined, departmentId: p.division ? p.departmentId : undefined, dates: p.startsAt || p.endsAt ? [p.startsAt ? dayjs(p.startsAt) : null, p.endsAt ? dayjs(p.endsAt) : null] : undefined }); setEditing(true); }}>Edit</Button>}
           {isAdmin && p.status !== "ARCHIVED" && <Popconfirm title={s.requests ? "Archive this project? Its requests keep their history." : "Delete this empty project?"} onConfirm={archive}><Button danger>{s.requests ? "Archive" : "Delete"}</Button></Popconfirm>}
         </Space>
       </div>
@@ -130,6 +132,7 @@ export default function ProjectDetailPage() {
             <Col span={16}><Form.Item name="name" label="Name" rules={[{ required: true, min: 2 }]}><Input /></Form.Item></Col>
           </Row>
           <Form.Item name="description" label="Description"><Input.TextArea rows={2} /></Form.Item>
+          <Row gutter={12}><ProjectPlacementFields /></Row>
           <Row gutter={12}>
             <Col span={12}><Form.Item name="budgetAmount" label="Budget"><InputNumber style={{ width: "100%" }} min={0} precision={2} prefix={cur} /></Form.Item></Col>
             <Col span={12}><Form.Item name="currency" label="Currency"><Select options={["USD", "ZWG", "ZAR", "EUR", "GBP", "KES", "NGN", "BWP", "ZMW", "MZN"].map((c) => ({ value: c, label: c }))} /></Form.Item></Col>

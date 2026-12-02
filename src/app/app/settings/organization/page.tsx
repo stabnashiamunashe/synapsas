@@ -7,6 +7,7 @@ import { useState } from "react";
 import { api, useMe } from "@/lib/client";
 import { PASSWORD_POLICY } from "@/lib/security";
 import { NumberingSettingsCard } from "@/components/NumberingSettingsCard";
+import { FundCentresCard } from "@/components/ProjectPlacementFields";
 
 export default function OrganizationSettingsPage() {
   const { message } = App.useApp();
@@ -69,6 +70,7 @@ export default function OrganizationSettingsPage() {
           <Button type="primary" htmlType="submit">Save</Button>
         </Form>
       </Card>
+      <FundCentresCard />
       <NumberingSettingsCard />
       <Card title="SLA escalation">
         <Typography.Paragraph type="secondary">

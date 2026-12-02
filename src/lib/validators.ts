@@ -224,6 +224,7 @@ export const brandingSchema = z.object({
 
 export const orgSettingsSchema = z.object({
   cases: z.lazy(() => caseSettingsSchema).optional(),
+  fundCentres: z.array(z.string().trim().min(1).max(80)).min(1).max(40).optional(),
   numbering: z.object({
     pattern: z.string().max(60).refine((p) => !patternProblem(p), { message: "Invalid reference pattern" }).optional(),
     reset: z.enum(["YEARLY", "NEVER"]).optional(),
@@ -283,7 +284,9 @@ export const projectSchema = z.object({
   budgetAmount: z.number().min(0).optional().nullable(),
   currency: z.string().max(5).optional(),
   ownerUserId: z.string().optional().nullable(),
-  departmentId: z.string().optional().nullable(),
+  /** the division (required: every project or survey has a fund centre and a division) */
+  departmentId: z.string({ error: "Select the division" }).min(1, "Select the division"),
+  fundCentre: z.string({ error: "Select the fund centre" }).trim().min(1, "Select the fund centre").max(80),
   startsAt: z.string().optional().nullable(),
   endsAt: z.string().optional().nullable(),
 });

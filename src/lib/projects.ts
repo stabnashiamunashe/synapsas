@@ -1,5 +1,8 @@
 // Projects: group requests so spend can be aggregated and tracked against a budget.
 import { prisma } from "./prisma";
+import { parseJson } from "./json";
+import { ApiError } from "./api";
+import { fundCentresOf, matchFundCentre } from "./fundCentres";
 import { badRequest } from "./api";
 
 /** Validate a projectId belongs to the org and is open for new requests. Returns null for "no project". */
@@ -76,4 +79,26 @@ export async function projectSummaries(projectIds: string[], budgets: Map<string
 
 export function serializeProject<T extends { budgetAmount: unknown }>(p: T) {
   return { ...p, budgetAmount: p.budgetAmount == null ? null : Number(p.budgetAmount) };
+}
+
+/**
+ * Where a project or survey sits: its fund centre must be on the organisation's list and its division must be a
+ * division of the organisation structure. Returns the values to store (the fund centre in its configured spelling).
+ */
+export async function projectPlacement(orgId: string, fundCentre: string | null | undefined, divisionId: string | null | undefined) {
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { settings: true } });
+  const centre = matchFundCentre(fundCentresOf(parseJson<{ fundCentres?: string[] }>(org?.settings || "{}", {})), fundCentre);
+  if (!centre) throw new ApiError(400, "Select a fund centre from the list");
+  const division = divisionId ? await prisma.department.findFirst({ where: { id: divisionId, orgId }, select: { id: true, kind: true } }) : null;
+  if (!division) throw new ApiError(400, "Select the division");
+  if (division.kind !== "DIVISION") throw new ApiError(400, "A project belongs to a division, not to a department or unit");
+  return { fundCentre: centre, departmentId: division.id };
+}
+
+/** Attach the division's name and code to projects (the column holds the id; there is no database relation). */
+export async function withDivisions<T extends { orgId: string; departmentId: string | null }>(list: T[]) {
+  const ids = Array.from(new Set(list.map((p) => p.departmentId).filter((x): x is string => !!x)));
+  const rows = ids.length ? await prisma.department.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, code: true } }) : [];
+  const byId = new Map(rows.map((d) => [d.id, d]));
+  return list.map((p) => ({ ...p, division: (p.departmentId && byId.get(p.departmentId)) || null }));
 }

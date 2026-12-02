@@ -96,11 +96,11 @@ async function main() {
   await place(officer2.id, fieldOps.id, supervisor.id);
 
   // --- Projects / surveys (the "Cost to be borne by" and Project columns on the forms) ---
-  const project = (code: string, name: string, description: string, budgetAmount: number, ownerUserId: string) =>
-    prisma.project.create({ data: { orgId: org.id, code, name, description, budgetAmount, currency: "USD", status: "ACTIVE", ownerUserId, startsAt: new Date("2025-01-01") } });
-  const zdhs = await project("ZDHS", "Zimbabwe Demographic and Health Survey", "Funded by USAID. Field work, report finalisation and dissemination.", 250000, surveysHead.id);
-  const mics = await project("MICS", "Multiple Indicator Cluster Survey", "Funded by UNICEF. Field supervision and data collection.", 180000, surveysHead.id);
-  await project("GVT-OPS", "Government operations (Treasury)", "Recurrent, Treasury-funded travel and subsistence.", 120000, dirFinance.id);
+  const project = (code: string, name: string, description: string, budgetAmount: number, ownerUserId: string, fundCentre: string, departmentId: string) =>
+    prisma.project.create({ data: { orgId: org.id, code, name, description, budgetAmount, currency: "USD", status: "ACTIVE", ownerUserId, fundCentre, departmentId, startsAt: new Date("2025-01-01") } });
+  const zdhs = await project("ZDHS", "Zimbabwe Demographic and Health Survey", "Funded by USAID. Field work, report finalisation and dissemination.", 250000, surveysHead.id, "Projects", surveys.id);
+  const mics = await project("MICS", "Multiple Indicator Cluster Survey", "Funded by UNICEF. Field supervision and data collection.", 180000, surveysHead.id, "Statistical Production", surveys.id);
+  await project("GVT-OPS", "Government operations (Treasury)", "Recurrent, Treasury-funded travel and subsistence.", 120000, dirFinance.id, "Government and Administration", corporate.id);
 
   // --- Workflows: the Agency's basic forms (defined in prisma/workflows.ts, shared with the clean install) ---
   const { tsAdvance, tsClaim, leave, annual, memo, vehicleReq } = await createBasicWorkflows(prisma, org.id, {

@@ -200,6 +200,8 @@ export interface OrgSettings {
   cases?: import("./caseTypes").CaseSettings;
   /** reference-number format for every document (src/lib/numberingFormat.ts) */
   numbering?: import("./numberingFormat").NumberingSettings;
+  /** fund centres projects and surveys choose from (src/lib/fundCentres.ts); defaults to the Agency's three */
+  fundCentres?: string[];
   /** annual leave entitlement per officer per calendar year (ZimStat: 12 days) */
   annualLeaveDays?: number;
   /** public holidays shown on the leave calendar (YYYY-MM-DD) */

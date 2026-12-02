@@ -3,7 +3,7 @@ import { badRequest, notFound, ok, parseBody, withAuth } from "@/lib/api";
 import { projectSchema } from "@/lib/validators";
 import { audit } from "@/lib/notify";
 import { clientInfo } from "@/lib/security";
-import { projectCostSummary, serializeProject } from "@/lib/projects";
+import { projectCostSummary, projectPlacement, serializeProject, withDivisions } from "@/lib/projects";
 
 const include = { owner: { select: { id: true, name: true } }, _count: { select: { requests: true } } };
 
@@ -38,7 +38,7 @@ export const GET = withAuth(async (_req, { params, user }) => {
     byMonth.set(key, m);
   }
   return ok({
-    ...serializeProject(p),
+    ...serializeProject((await withDivisions([p]))[0]),
     summary,
     byTemplate: Array.from(byTemplate.values()).sort((a, b) => b.approved - a.approved),
     byMonth: Array.from(byMonth.values()).sort((a, b) => a.month.localeCompare(b.month)),
@@ -54,20 +54,23 @@ export const PATCH = withAuth(async (req, { params, user }) => {
     const dup = await prisma.project.findUnique({ where: { orgId_code: { orgId: user.orgId, code: body.code } } });
     if (dup) throw badRequest(`Project code ${body.code} is already in use`);
   }
+  // every project carries a fund centre and a division; only a bare status change (closing an old project) may leave them as they are
+  const statusOnly = Object.keys(body).every((k) => k === "status");
+  const placement = statusOnly ? {} : await projectPlacement(user.orgId, body.fundCentre ?? p.fundCentre, body.departmentId ?? p.departmentId);
   const updated = await prisma.project.update({
     where: { id: p.id },
     data: {
       code: body.code, name: body.name, description: body.description, status: body.status, currency: body.currency,
       ...(body.budgetAmount !== undefined ? { budgetAmount: body.budgetAmount } : {}),
       ...(body.ownerUserId !== undefined ? { ownerUserId: body.ownerUserId || null } : {}),
-      ...(body.departmentId !== undefined ? { departmentId: body.departmentId || null } : {}),
+      ...placement,
       ...(body.startsAt !== undefined ? { startsAt: body.startsAt ? new Date(body.startsAt) : null } : {}),
       ...(body.endsAt !== undefined ? { endsAt: body.endsAt ? new Date(body.endsAt) : null } : {}),
     },
     include,
   });
   await audit(user.orgId, user.id, "project.updated", "Project", p.id, { keys: Object.keys(body) }, clientInfo(req));
-  return ok({ ...serializeProject(updated), summary: await projectCostSummary(p.id, updated.budgetAmount) });
+  return ok({ ...serializeProject((await withDivisions([updated]))[0]), summary: await projectCostSummary(p.id, updated.budgetAmount) });
 }, "MANAGER");
 
 /** Archive (requests keep their link). Hard delete only when the project has no requests. */

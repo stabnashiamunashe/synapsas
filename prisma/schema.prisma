@@ -401,7 +401,10 @@ model Project {
   budgetAmount Decimal?  @db.Decimal(18, 2)
   currency     String    @default("USD")
   ownerUserId  String?
+  /// The division the project or survey belongs to (a Department row of kind DIVISION)
   departmentId String?
+  /// Fund centre, from the organisation's list (settings.fundCentres): Government and Administration, Statistical Production, Projects
+  fundCentre   String?   @db.VarChar(80)
   startsAt     DateTime?
   endsAt       DateTime?
   createdAt    DateTime  @default(now())
@@ -416,6 +419,8 @@ model Project {
   @@unique([orgId, code])
   @@index([orgId, status])
   @@index([ownerUserId])
+  @@index([orgId, fundCentre])
+  @@index([departmentId])
 }
 
 model PasswordReset {
