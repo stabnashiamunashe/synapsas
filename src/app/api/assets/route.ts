@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { nextReference } from "@/lib/numbering";
 import { prisma } from "@/lib/prisma";
 import { badRequest, getQuery, ok, parseBody, withAuth } from "@/lib/api";
 import { audit } from "@/lib/notify";
@@ -6,7 +7,8 @@ import { hasRole } from "@/lib/auth";
 import type { Prisma } from "@prisma/client";
 
 export const assetSchema = z.object({
-  tag: z.string().min(1).max(64),
+  /** leave empty to take the next asset number (AST-2026-0001) */
+  tag: z.string().max(64).optional().nullable(),
   category: z.string().min(1).max(64),
   make: z.string().max(100).optional().nullable(),
   model: z.string().max(100).optional().nullable(),
@@ -21,7 +23,7 @@ export const assetSchema = z.object({
   notes: z.string().max(5000).optional().nullable(),
 });
 
-export const assetInclude = { assignedTo: { select: { id: true, name: true } }, department: { select: { id: true, name: true, code: true } }, _count: { select: { cases: true } } } as const;
+export const assetInclude = { vehicles: { select: { id: true, registration: true, status: true } }, assignedTo: { select: { id: true, name: true } }, department: { select: { id: true, name: true, code: true } }, _count: { select: { cases: true } } } as const;
 export const serializeAsset = <T extends { purchaseCost: Prisma.Decimal | null }>(a: T) => ({ ...a, purchaseCost: a.purchaseCost === null ? null : Number(a.purchaseCost) });
 
 /** Asset register. ?mine=1 lists the equipment issued to me; ?q= searches tag, serial, make, model. ?format=csv exports. */
@@ -48,10 +50,11 @@ export const GET = withAuth(async (req, { user }) => {
 
 export const POST = withAuth(async (req, { user }) => {
   const body = await parseBody(req, assetSchema);
-  const exists = await prisma.asset.findUnique({ where: { orgId_tag: { orgId: user.orgId, tag: body.tag } } });
+  const tag = body.tag?.trim() || (await nextReference(user.orgId, "ASSET"));
+  const exists = await prisma.asset.findUnique({ where: { orgId_tag: { orgId: user.orgId, tag } } });
   if (exists) throw badRequest("An asset with that tag already exists");
   const a = await prisma.asset.create({
-    data: { orgId: user.orgId, tag: body.tag, category: body.category, make: body.make, model: body.model, serial: body.serial, status: body.assignedToId ? "ISSUED" : body.status || "IN_STORE", assignedToId: body.assignedToId || null, departmentId: body.departmentId || null, location: body.location, purchaseDate: body.purchaseDate ? new Date(body.purchaseDate) : null, purchaseCost: body.purchaseCost ?? null, warrantyUntil: body.warrantyUntil ? new Date(body.warrantyUntil) : null, notes: body.notes,
+    data: { orgId: user.orgId, tag, category: body.category, make: body.make, model: body.model, serial: body.serial, status: body.assignedToId ? "ISSUED" : body.status || "IN_STORE", assignedToId: body.assignedToId || null, departmentId: body.departmentId || null, location: body.location, purchaseDate: body.purchaseDate ? new Date(body.purchaseDate) : null, purchaseCost: body.purchaseCost ?? null, warrantyUntil: body.warrantyUntil ? new Date(body.warrantyUntil) : null, notes: body.notes,
       events: { create: [{ kind: "CREATED", actorId: user.id, note: "Added to the register" }, ...(body.assignedToId ? [{ kind: "ISSUED", actorId: user.id, toUserId: body.assignedToId, note: "Issued on registration" }] : [])] } },
     include: assetInclude,
   });

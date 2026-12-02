@@ -15,7 +15,7 @@ export const PATCH = withAuth(async (req, { params, user }) => {
   if (!a) throw notFound();
   const body = await parseBody(req, assetSchema.partial());
   if (body.tag && body.tag !== a.tag && (await prisma.asset.findUnique({ where: { orgId_tag: { orgId: user.orgId, tag: body.tag } } }))) throw badRequest("An asset with that tag already exists");
-  const updated = await prisma.asset.update({ where: { id: a.id }, data: { tag: body.tag, category: body.category, make: body.make, model: body.model, serial: body.serial, departmentId: body.departmentId === undefined ? undefined : body.departmentId || null, location: body.location, purchaseDate: body.purchaseDate === undefined ? undefined : body.purchaseDate ? new Date(body.purchaseDate) : null, purchaseCost: body.purchaseCost === undefined ? undefined : body.purchaseCost, warrantyUntil: body.warrantyUntil === undefined ? undefined : body.warrantyUntil ? new Date(body.warrantyUntil) : null, notes: body.notes }, include: assetInclude });
+  const updated = await prisma.asset.update({ where: { id: a.id }, data: { tag: body.tag?.trim() || undefined, category: body.category, make: body.make, model: body.model, serial: body.serial, departmentId: body.departmentId === undefined ? undefined : body.departmentId || null, location: body.location, purchaseDate: body.purchaseDate === undefined ? undefined : body.purchaseDate ? new Date(body.purchaseDate) : null, purchaseCost: body.purchaseCost === undefined ? undefined : body.purchaseCost, warrantyUntil: body.warrantyUntil === undefined ? undefined : body.warrantyUntil ? new Date(body.warrantyUntil) : null, notes: body.notes }, include: assetInclude });
   await audit(user.orgId, user.id, "asset.updated", "Asset", a.id, { fields: Object.keys(body) });
   return ok(serializeAsset(updated));
 }, "MANAGER");
@@ -36,6 +36,8 @@ export const POST = withAuth(async (req, { params, user }) => {
     if (!u) throw badRequest("Officer not found");
   }
   const updated = await prisma.asset.update({ where: { id: a.id }, data: { ...next[body.kind], events: { create: { kind: body.kind, actorId: user.id, toUserId: body.toUserId || null, note: body.note || null } } }, include: assetInclude });
+  // a vehicle that is lost or disposed of in the register leaves the fleet too
+  if (body.kind === "LOST" || body.kind === "DISPOSED") await prisma.vehicle.updateMany({ where: { orgId: user.orgId, assetId: a.id }, data: { status: "RETIRED" } });
   if (body.kind === "ISSUED" && body.toUserId && body.toUserId !== user.id) await notify(user.orgId, [body.toUserId], { title: `Equipment issued to you: ${a.tag}`, body: `${a.category}${a.make ? ` ${a.make}` : ""}${a.model ? ` ${a.model}` : ""}. Keep it safe and report faults through the service desk.`, link: `/app/assets?mine=1`, type: "INFO" });
   await audit(user.orgId, user.id, `asset.${body.kind.toLowerCase()}`, "Asset", a.id, { tag: a.tag, toUserId: body.toUserId });
   return ok(serializeAsset(updated));

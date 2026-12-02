@@ -4,6 +4,7 @@ import { prisma } from "./prisma";
 import { parseJson } from "./json";
 import { ApiError } from "./api";
 import { audit, notify } from "./notify";
+import { nextReference } from "./numbering";
 import type { TemplateSettings } from "./types";
 
 export async function onTripRequestApproved(requestId: string) {
@@ -19,7 +20,7 @@ export async function onTripRequestApproved(requestId: string) {
   const endsAt = dates[1] ? new Date(`${dates[1]}T23:59:00`) : startsAt;
   const trip = await prisma.vehicleTrip.create({
     data: {
-      orgId: r.orgId, requestId: r.id, requesterId: r.requesterId, projectId: r.projectId,
+      orgId: r.orgId, referenceNo: await nextReference(r.orgId, "TRIP"), requestId: r.id, requesterId: r.requesterId, projectId: r.projectId,
       purpose: String(d.purpose || r.title).slice(0, 500), destination: String(d.destination || "").slice(0, 255) || "Not stated",
       passengers: Math.max(1, Number(d.passengers) || 1), startsAt, endsAt, status: "PLANNED",
     },

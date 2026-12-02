@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { badRequest, getQuery, ok, parseBody, withAuth } from "@/lib/api";
-import { audit } from "@/lib/notify";
+import { badRequest, getQuery, ok, withAuth } from "@/lib/api";
 import { availableVehicles } from "@/lib/fleet";
 
 export const vehicleSchema = z.object({
@@ -19,15 +18,14 @@ export const vehicleSchema = z.object({
 export const GET = withAuth(async (req, { user }) => {
   const q = getQuery(req);
   if (q.get("from") && q.get("to")) return ok(await availableVehicles(user.orgId, new Date(q.get("from")!), new Date(q.get("to")!), q.get("excludeTripId") || undefined));
-  const list = await prisma.vehicle.findMany({ where: { orgId: user.orgId }, include: { department: { select: { id: true, name: true } }, trips: { where: { status: { in: ["ASSIGNED", "ONGOING"] }, endsAt: { gte: new Date() } }, orderBy: { startsAt: "asc" }, take: 1, select: { id: true, destination: true, startsAt: true, endsAt: true, status: true } } }, orderBy: { registration: "asc" } });
+  const list = await prisma.vehicle.findMany({ where: { orgId: user.orgId }, include: { asset: { select: { id: true, tag: true } }, department: { select: { id: true, name: true } }, trips: { where: { status: { in: ["ASSIGNED", "ONGOING"] }, endsAt: { gte: new Date() } }, orderBy: { startsAt: "asc" }, take: 1, select: { id: true, destination: true, startsAt: true, endsAt: true, status: true } } }, orderBy: { registration: "asc" } });
   return ok(list.map((v) => ({ ...v, nextTrip: v.trips[0] || null, trips: undefined })));
 });
 
-export const POST = withAuth(async (req, { user }) => {
-  const body = await parseBody(req, vehicleSchema);
-  const reg = body.registration.toUpperCase().replace(/\s+/g, " ").trim();
-  if (await prisma.vehicle.findUnique({ where: { orgId_registration: { orgId: user.orgId, registration: reg } } })) throw badRequest("That registration is already on the fleet list");
-  const v = await prisma.vehicle.create({ data: { orgId: user.orgId, registration: reg, make: body.make, model: body.model, type: body.type || "Double cab", status: body.status || "AVAILABLE", odometer: body.odometer || 0, departmentId: body.departmentId || null, notes: body.notes } });
-  await audit(user.orgId, user.id, "vehicle.created", "Vehicle", v.id, { registration: reg });
-  return ok(v, { status: 201 });
+/**
+ * Vehicles are not created here: a vehicle is first entered in the asset register (category "Vehicle") and sent to
+ * fleet management from there (POST /api/assets/{id}/fleet), so every fleet vehicle has an asset record behind it.
+ */
+export const POST = withAuth(async () => {
+  throw badRequest("Add the vehicle in the Asset register first (category Vehicle), then use “Send to fleet” on that asset.");
 }, "MANAGER");

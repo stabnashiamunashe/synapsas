@@ -6,6 +6,8 @@
  *   LV   Application for Leave (Public Service form, Second Schedule s.34)
  *   AL   Application for Annual Leave (off days)
  *   MEMO Internal memo
+ *   PR   Purchase request (line items and estimated cost; Finance confirms funds, Procurement buys)
+ *   SR   Stores request (items issued from stores)
  *   VR   Vehicle request (approved requests become trip bookings)
  *
  * Approvers are resolved from the organisation, not from named people, so the workflows work on an empty system and
@@ -15,7 +17,8 @@
  *     "Head of Section / Office" steps go to their manager, or to the director when there is no manager; the advance
  *     approval goes to their director. The claim's "Supervisor / Team Leader" certification goes to the supervisor,
  *     or the next level up when there is none;
- *   - Finance, Internal Audit and Registry/HR steps go to the structure whose code is FIN, AUD or HRA;
+ *   - Finance, Internal Audit and Registry/HR steps go to the structure whose code is FIN, AUD or HRA; the
+ *     purchase request's procurement step to PMU and the stores request's issue step to STR;
  *   - the memo's Director General step goes to Directors placed in the structure with code DG;
  *   - while a step resolves to nobody, it goes to `fallbackUserId` (the administrator on a clean install) instead of
  *     being skipped.
@@ -29,16 +32,20 @@ export interface WorkflowRefs {
   createdById: string;
   /** receives a step for which nobody can be resolved yet */
   fallbackUserId?: string;
-  financeId?: string; auditId?: string; hrId?: string;
+  financeId?: string; auditId?: string; hrId?: string; procurementId?: string; storesId?: string;
   directorIds?: string[]; payerIds?: string[]; dgIds?: string[];
   headFallbackId?: string; leaveFallbackId?: string;
 }
 
-export const BASIC_WORKFLOW_PREFIXES = ["TSA", "TSC", "LV", "AL", "MEMO", "VR"] as const;
+export const BASIC_WORKFLOW_PREFIXES = ["TSA", "TSC", "LV", "AL", "MEMO", "PR", "SR", "VR"] as const;
 /** The four paper forms the Agency supplied: T&S advance, T&S expense claim, Application for Leave, Annual Leave (off days). */
 export const FORM_WORKFLOW_PREFIXES = ["TSA", "TSC", "LV", "AL"] as const;
+/** What a clean install gets: the four forms plus the internal memo, the purchase request and the stores request. */
+export const STANDARD_WORKFLOW_PREFIXES = [...FORM_WORKFLOW_PREFIXES, "MEMO", "PR", "SR"] as const;
+/** Workflows that joined the standard set at a revision: an install seeded before it receives them once. */
+export const WORKFLOWS_ADDED_IN: Record<number, readonly string[]> = { 3: ["MEMO", "PR", "SR"] };
 /** Bumped when the definitions change, so installs whose seeded workflows were never edited are brought up to date once. */
-export const WORKFLOW_REV = 2;
+export const WORKFLOW_REV = 3;
 
 /** A seeded workflow nobody has used or edited since it was created: safe to refresh or remove. */
 export function isUntouchedSeed(t: { version: number; counter: number; createdById: string | null; createdAt: Date; updatedAt: Date; _count: { requests: number } }, createdById: string) {
@@ -50,7 +57,7 @@ export function isUntouchedSeed(t: { version: number; counter: number; createdBy
  * `only` limits the set (the clean install creates the four paper forms); a prefix left out comes back as null.
  * `refreshUntouched` brings an existing, never used and never edited seeded workflow up to the current definition.
  */
-export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, r: WorkflowRefs, opts: { only?: readonly string[]; refreshUntouched?: boolean; createMissing?: boolean } = {}) {
+export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, r: WorkflowRefs, opts: { only?: readonly string[]; refreshUntouched?: boolean; createMissing?: boolean; createAlso?: readonly string[] } = {}) {
   const created: string[] = [];
   const refreshed: string[] = [];
   // callers that exclude a prefix with `only` must not use that key of the result
@@ -67,7 +74,7 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
       return existing;
     }
     // a later pass only refreshes: a workflow the administrator deleted stays deleted
-    if (opts.createMissing === false) return LEFT_OUT;
+    if (opts.createMissing === false && !(opts.createAlso || []).includes(data.prefix)) return LEFT_OUT;
     created.push(data.name);
     return prisma.workflowTemplate.create({ data });
   };
@@ -220,10 +227,11 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
   // 5. Internal memo (general purpose)
   const memo = await make({
       orgId, name: "Internal memo", category: "MEMO", prefix: "MEMO", icon: "memo", color: "#722ed1", createdById: r.createdById,
-      description: "Circulate an internal memo for approval by the Head of Section, and by the Director General when marked for the Directorate.",
+      description: "Write an internal memo and send it up the line: approved by the Head of Section, and by the Director General when marked for the Directorate. The reference number is the memo number.",
       fields: j([
         { key: "to", label: "To", type: "text", required: true, width: "half" },
-        { key: "subject", label: "Subject", type: "text", required: true, width: "half" },
+        { key: "through", label: "Through (if any)", type: "text", width: "half" },
+        { key: "subject", label: "Subject", type: "text", required: true, width: "full" },
         { key: "body", label: "Memo", type: "richtext", required: true, width: "full" },
         { key: "forDirectorate", label: "Requires Director General's approval", type: "checkbox", width: "half" },
       ]),
@@ -232,6 +240,59 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
         { id: "m2", order: 2, name: "Director General", ...people(r.dgIds, { approverType: "DEPARTMENT", departmentCode: "DG", minRole: "DIRECTOR" }), mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true, condition: { field: "forDirectorate", op: "eq", value: true } },
       ]),
       settings: j({ titleTemplate: "Memo: {{subject}}", allowAttachments: true, costField: "none" }),
+  });
+
+  // 5b. Purchase request: goods or services to be bought (from the original purchase requisition, in ZIMSTAT's line)
+  const purchase = await make({
+      orgId, name: "Purchase request", category: "REQUISITION", prefix: "PR", icon: "cart", color: "#13c2c2", createdById: r.createdById,
+      description: "Request the purchase of goods or services, with line items and estimated cost. Recommended by the supervisor, approved by the Head of Section, funds confirmed by Finance, authorised by the Director, then handled by Procurement.",
+      fields: j([
+        { key: "subject", label: "What is being requested", type: "text", required: true, width: "full", placeholder: "e.g. Toner cartridges for the Provincial Office printers" },
+        { key: "purpose", label: "Purpose / justification", type: "textarea", required: true, width: "full" },
+        { key: "neededBy", label: "Needed by", type: "date", width: "third" },
+        { key: "costBorneBy", label: "Cost to be borne by", type: "select", options: COST_CENTRES, required: true, width: "third" },
+        { key: "deliverTo", label: "Deliver to", type: "text", width: "third", placeholder: "Office / station" },
+        { key: "items", label: "Items required", type: "table", required: true, minRows: 1, totalColumn: "total", width: "full", columns: [
+          { key: "description", label: "Description / specification", type: "text", required: true, width: 280 },
+          { key: "unit", label: "Unit", type: "text", width: 90 },
+          { key: "quantity", label: "Qty", type: "number", required: true, width: 90 },
+          { key: "unitPrice", label: "Est. unit price (USD)", type: "currency", required: true, width: 150 },
+          { key: "total", label: "Est. total (USD)", type: "computed", formula: "quantity * unitPrice", sum: true, width: 140 },
+        ] },
+        { key: "supplier", label: "Suggested supplier (if any)", type: "text", width: "half" },
+        { key: "budgetLine", label: "Budget line / vote", type: "text", width: "half" },
+      ]),
+      levels: j([
+        { id: "p1", order: 1, name: "Recommended — Supervisor", approverType: "LINE_ROLE", approverRole: "SUPERVISOR", mode: "ANY", slaHours: 24, allowDelegate: true, allowReturn: true, skipIfRequester: true },
+        { id: "p2", order: 2, name: "Approved — Head of Section", approverType: "LINE_ROLE", approverRole: "MANAGER", orAbove: true, mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.headFallbackId) },
+        { id: "p3", order: 3, name: "Funds confirmed — Finance", description: "Confirm that funds are available on the stated budget line or project (state the balance in your comment).", ...dept("FIN", r.financeId), mode: "ANY", slaHours: 48, allowDelegate: false, allowReturn: true, requireComment: true, returnTo: 2 },
+        { id: "p4", order: 4, name: "Authorised — Director", ...people(r.directorIds, { approverType: "LINE_ROLE", approverRole: "DIRECTOR" }), mode: "ANY", slaHours: 72, allowDelegate: true, allowReturn: true },
+        { id: "p5", order: 5, name: "Procurement", description: "Source quotations and raise the order in line with the procurement regulations. Record the order or tender number in your comment.", ...dept("PMU", r.procurementId), mode: "ANY", slaHours: 120, allowDelegate: false, allowReturn: true, requireComment: true, returnTo: 2 },
+      ]),
+      settings: j({ titleTemplate: "Purchase: {{subject}}", allowAttachments: true, allowRequesterCancel: true, costField: "itemsTotal", requireProject: false, dueInDays: 14 }),
+  });
+
+  // 5c. Stores request: items issued from stores (stationery, consumables, field materials)
+  const stores = await make({
+      orgId, name: "Stores request", category: "REQUISITION", prefix: "SR", icon: "container", color: "#d48806", createdById: r.createdById,
+      description: "Request items held in stores: stationery, consumables, field materials. Recommended by the supervisor, authorised by the Head of Section, issued by Stores.",
+      fields: j([
+        { key: "subject", label: "Required for", type: "text", required: true, width: "half", placeholder: "e.g. MICS field teams, office use" },
+        { key: "neededBy", label: "Needed by", type: "date", width: "half" },
+        { key: "items", label: "Items requested", type: "table", required: true, minRows: 1, width: "full", columns: [
+          { key: "description", label: "Item", type: "text", required: true, width: 320 },
+          { key: "unit", label: "Unit (ream, box, each…)", type: "text", width: 170 },
+          { key: "quantity", label: "Quantity requested", type: "number", required: true, width: 160 },
+        ] },
+        { key: "collectedBy", label: "To be collected by", type: "text", width: "half" },
+        { key: "notes", label: "Notes", type: "textarea", width: "half" },
+      ]),
+      levels: j([
+        { id: "s1", order: 1, name: "Recommended — Supervisor", approverType: "LINE_ROLE", approverRole: "SUPERVISOR", mode: "ANY", slaHours: 24, allowDelegate: true, allowReturn: true, skipIfRequester: true },
+        { id: "s2", order: 2, name: "Authorised — Head of Section", approverType: "LINE_ROLE", approverRole: "MANAGER", orAbove: true, mode: "ANY", slaHours: 48, allowDelegate: true, allowReturn: true, skipIfRequester: true, ...fb(r.headFallbackId) },
+        { id: "s3", order: 3, name: "Issued — Stores", description: "Issue the items and record the quantities issued and the issue voucher number in your comment. Return the request when items are out of stock.", ...dept("STR", r.storesId), mode: "ANY", slaHours: 72, allowDelegate: false, allowReturn: true, requireComment: true, returnTo: 2 },
+      ]),
+      settings: j({ titleTemplate: "Stores: {{subject}}", allowAttachments: false, allowRequesterCancel: true, costField: "none" }),
   });
 
   // 6. Vehicle request (fleet): approved requests become trip bookings for the transport office
@@ -253,5 +314,5 @@ export async function createBasicWorkflows(prisma: PrismaClient, orgId: string, 
       settings: j({ titleTemplate: "Vehicle: {{destination}}", allowAttachments: true, allowRequesterCancel: true, costField: "none", requireProject: false, createsTrip: true }),
   });
 
-  return { tsAdvance, tsClaim, leave, annual, memo, vehicleReq, created, refreshed };
+  return { tsAdvance, tsClaim, leave, annual, memo, purchase, stores, vehicleReq, created, refreshed };
 }

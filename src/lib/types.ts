@@ -198,6 +198,8 @@ export interface BrandingSettings {
 export interface OrgSettings {
   /** service desk (cases) module settings, see src/lib/caseTypes.ts */
   cases?: import("./caseTypes").CaseSettings;
+  /** reference-number format for every document (src/lib/numberingFormat.ts) */
+  numbering?: import("./numberingFormat").NumberingSettings;
   /** annual leave entitlement per officer per calendar year (ZimStat: 12 days) */
   annualLeaveDays?: number;
   /** public holidays shown on the leave calendar (YYYY-MM-DD) */

@@ -17,7 +17,8 @@
 import { randomBytes } from "crypto";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { FORM_WORKFLOW_PREFIXES, WORKFLOW_REV, createBasicWorkflows, isUntouchedSeed } from "./workflows";
+import { STANDARD_WORKFLOW_PREFIXES, WORKFLOWS_ADDED_IN, WORKFLOW_REV, createBasicWorkflows, isUntouchedSeed } from "./workflows";
+import { nextReference } from "../src/lib/numbering";
 
 const prisma = new PrismaClient();
 const j = (v: unknown) => JSON.stringify(v);
@@ -84,10 +85,10 @@ async function main() {
   }
 
   // The Agency's workflows, once: the four paper forms it supplied (T&S advance, T&S expense claim, Application for
-  // Leave, Application for Annual Leave / off days). A marker in the organisation settings records that this ran, so a
+  // Leave, Application for Annual Leave / off days) plus the internal memo, the purchase request and the stores request. A marker in the organisation settings records that this ran, so a
   // workflow the administrator later deletes or redesigns is not brought back by the next deploy.
   //   SEED_WORKFLOWS=0    skip        SEED_WORKFLOWS=1    run another pass
-  //   SEED_WORKFLOWS=all  also create the internal memo and the vehicle request (used by the fleet page)
+  //   SEED_WORKFLOWS=all  also create the vehicle request (trips booked through an approval; used by the fleet page)
   const settings = JSON.parse((await prisma.organization.findUnique({ where: { id: org.id }, select: { settings: true } }))?.settings || "{}") as { seeded?: Record<string, string> };
   const want = process.env.SEED_WORKFLOWS;
   const seeded = settings.seeded || {};
@@ -97,27 +98,43 @@ async function main() {
   // the workflows nobody has edited or used, and create nothing, so a workflow that was deleted stays deleted
   const outdated = !!seeded.workflows && Number(seeded.workflowRev || 1) < WORKFLOW_REV;
   const first = !seeded.workflows;
+  // workflows that joined the standard set after this install was seeded (memo, purchase request, stores request)
+  const installedRev = Number(seeded.workflowRev || 1);
+  const added = seeded.workflows ? Object.entries(WORKFLOWS_ADDED_IN).filter(([rev]) => Number(rev) > installedRev).flatMap(([, list]) => [...list]) : [];
   const forced = want === "1" || want === "all";
   if (want !== "0" && (forced || first || legacy || outdated)) {
     const all = want === "all";
-    const { created, refreshed } = await createBasicWorkflows(prisma, org.id, { createdById: admin.id, fallbackUserId: admin.id }, { only: all ? undefined : FORM_WORKFLOW_PREFIXES, refreshUntouched: true, createMissing: first || forced });
+    const { created, refreshed } = await createBasicWorkflows(prisma, org.id, { createdById: admin.id, fallbackUserId: admin.id }, { only: all ? undefined : STANDARD_WORKFLOW_PREFIXES, refreshUntouched: true, createMissing: first || forced, createAlso: added });
     if (created.length) console.log(`Workflows created (${created.length}): ${created.join(", ")}.`);
     if (refreshed.length) console.log(`Workflows brought up to date (never used or edited): ${refreshed.join(", ")}.`);
     if (legacy && !all) {
-      // the memo and vehicle request came from that earlier pass, not from the Agency's forms: remove them only if
-      // nobody has used or changed them (SEED_WORKFLOWS=all brings them back)
-      for (const t of await prisma.workflowTemplate.findMany({ where: { orgId: org.id, prefix: { in: ["MEMO", "VR"] } }, include: { _count: { select: { requests: true } } } })) {
+      // the vehicle request came from that earlier pass and is not part of the standard set: remove it only if
+      // nobody has used or changed it (SEED_WORKFLOWS=all brings it back)
+      for (const t of await prisma.workflowTemplate.findMany({ where: { orgId: org.id, prefix: { in: ["VR"] } }, include: { _count: { select: { requests: true } } } })) {
         if (isUntouchedSeed(t, admin.id)) { await prisma.workflowTemplate.delete({ where: { id: t.id } }); console.log(`Removed the unused "${t.name}" workflow added by the earlier seed.`); }
         else console.log(`Kept "${t.name}": it has been used or edited.`);
       }
     }
     if (!created.length && !refreshed.length) console.log(outdated ? "Workflows: newer definitions exist, but yours have been used or edited, so they were left as they are." : "Workflows already present.");
-    settings.seeded = { ...seeded, workflows: new Date().toISOString(), workflowSet: all ? "all" : seeded.workflowSet === "all" ? "all" : "forms", workflowRev: String(WORKFLOW_REV) };
+    settings.seeded = { ...seeded, workflows: new Date().toISOString(), workflowSet: all ? "all" : seeded.workflowSet === "all" ? "all" : "standard", workflowRev: String(WORKFLOW_REV) };
     await prisma.organization.update({ where: { id: org.id }, data: { settings: j(settings) } });
-    if (created.length) console.log(`Steps that cannot be resolved yet go to ${ADMIN_EMAIL}. Give the Finance, Internal Audit and Registry/HR structures the codes FIN, AUD and HRA, set heads and line managers, give directors the Director role, and the workflows route themselves.`);
+    if (created.length) console.log(`Steps that cannot be resolved yet go to ${ADMIN_EMAIL}. Give the Finance, Internal Audit, Registry/HR, Procurement and Stores structures the codes FIN, AUD, HRA, PMU and STR, set heads and line managers, give directors the Director role, and the workflows route themselves.`);
   } else {
     console.log("Workflows: seeded earlier, left as they are.");
   }
+  // Every document carries a reference: number the notices and trips created before numbering covered them
+  let numbered = 0;
+  for (const n of await prisma.notice.findMany({ where: { orgId: org.id, referenceNo: null }, orderBy: { createdAt: "asc" }, select: { id: true, createdAt: true } })) { await prisma.notice.update({ where: { id: n.id }, data: { referenceNo: await nextReference(org.id, "NOTICE", null, n.createdAt) } }); numbered++; }
+  for (const t of await prisma.vehicleTrip.findMany({ where: { orgId: org.id, referenceNo: null }, orderBy: { createdAt: "asc" }, select: { id: true, createdAt: true } })) { await prisma.vehicleTrip.update({ where: { id: t.id }, data: { referenceNo: await nextReference(org.id, "TRIP", null, t.createdAt) } }); numbered++; }
+  if (numbered) console.log(`Reference numbers given to ${numbered} earlier notice(s) and trip(s).`);
+  // Vehicles enter the fleet through the asset register: give vehicles entered before that rule their asset record
+  let registered = 0;
+  for (const v of await prisma.vehicle.findMany({ where: { orgId: org.id, assetId: null }, orderBy: { createdAt: "asc" } })) {
+    const asset = await prisma.asset.create({ data: { orgId: org.id, tag: await nextReference(org.id, "ASSET", null, v.createdAt), category: "Vehicle", make: v.make, model: v.model, departmentId: v.departmentId, status: v.status === "RETIRED" ? "DISPOSED" : v.status === "MAINTENANCE" ? "IN_REPAIR" : "IN_STORE", notes: `Registration ${v.registration}. Asset record created for a vehicle already in fleet management.`, events: { create: [{ kind: "CREATED", note: "Added to the register" }, { kind: "FLEET", note: `In fleet management as ${v.registration}` }] } } });
+    await prisma.vehicle.update({ where: { id: v.id }, data: { assetId: asset.id } });
+    registered++;
+  }
+  if (registered) console.log(`Asset records created for ${registered} vehicle(s) already in the fleet.`);
   const users = await prisma.user.count({ where: { orgId: org.id } });
   console.log(`Accounts in ${org.name}: ${users}`);
 }

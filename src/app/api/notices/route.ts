@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { nextReference } from "@/lib/numbering";
 import { prisma } from "@/lib/prisma";
 import { getQuery, ok, parseBody, withAuth } from "@/lib/api";
 import { hasRole } from "@/lib/auth";
@@ -41,7 +42,7 @@ export const GET = withAuth(async (req, { user }) => {
 
 export const POST = withAuth(async (req, { user }) => {
   const body = await parseBody(req, noticeSchema);
-  const n = await prisma.notice.create({ data: { orgId: user.orgId, title: body.title, body: body.body, kind: body.kind, departmentIds: toJson(body.departmentIds), roles: toJson(body.roles), requiresAck: body.requiresAck, pinned: body.pinned, linkUrl: body.linkUrl || null, publishedAt: body.publish ? new Date() : null, expiresAt: body.expiresAt ? new Date(body.expiresAt) : null, createdById: user.id } });
+  const n = await prisma.notice.create({ data: { orgId: user.orgId, referenceNo: await nextReference(user.orgId, "NOTICE"), title: body.title, body: body.body, kind: body.kind, departmentIds: toJson(body.departmentIds), roles: toJson(body.roles), requiresAck: body.requiresAck, pinned: body.pinned, linkUrl: body.linkUrl || null, publishedAt: body.publish ? new Date() : null, expiresAt: body.expiresAt ? new Date(body.expiresAt) : null, createdById: user.id } });
   if (body.publish) {
     const audience = await prisma.user.findMany({ where: { orgId: user.orgId, isActive: true, ...(body.departmentIds.length ? { departmentId: { in: body.departmentIds } } : {}), ...(body.roles.length ? { role: { in: body.roles } } : {}) }, select: { id: true } });
     await notify(user.orgId, audience.map((u) => u.id), { title: `${body.kind === "POLICY" ? "Policy" : body.kind === "ANNOUNCEMENT" ? "Announcement" : body.kind === "MEMO" ? "Memo" : "Circular"}: ${body.title}`, body: body.requiresAck ? "Please read and acknowledge." : body.body.slice(0, 160), link: `/app/notices?open=${n.id}`, type: "INFO" });

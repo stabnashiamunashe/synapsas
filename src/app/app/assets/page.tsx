@@ -1,7 +1,7 @@
 "use client";
 
 import { App, Button, Card, Col, DatePicker, Drawer, Empty, Form, Input, InputNumber, Modal, Row, Segmented, Select, Skeleton, Space, Table, Tag, Timeline, Typography } from "antd";
-import { DownloadOutlined, LaptopOutlined, PlusOutlined, SearchOutlined, ToolOutlined, UserOutlined, WarningOutlined } from "@ant-design/icons";
+import { CarOutlined, DownloadOutlined, LaptopOutlined, PlusOutlined, SearchOutlined, ToolOutlined, UserOutlined, WarningOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import Link from "next/link";
 import { Suspense, useState } from "react";
@@ -11,13 +11,13 @@ import { api, downloadUrl, formatDate, formatMoney, useApi, useMe } from "@/lib/
 import { orgLabel } from "@/lib/orgTree";
 import { ROLE_RANK } from "@/lib/roles";
 
-interface Asset { id: string; tag: string; category: string; make?: string | null; model?: string | null; serial?: string | null; status: string; assignedTo?: { id: string; name: string } | null; department?: { id: string; name: string; code?: string | null } | null; location?: string | null; purchaseDate?: string | null; purchaseCost?: number | null; warrantyUntil?: string | null; notes?: string | null; _count: { cases: number } }
+interface Asset { id: string; tag: string; vehicles?: { id: string; registration: string; status: string }[]; category: string; make?: string | null; model?: string | null; serial?: string | null; status: string; assignedTo?: { id: string; name: string } | null; department?: { id: string; name: string; code?: string | null } | null; location?: string | null; purchaseDate?: string | null; purchaseCost?: number | null; warrantyUntil?: string | null; notes?: string | null; _count: { cases: number } }
 interface Detail extends Asset { events: { id: string; kind: string; note?: string | null; createdAt: string; actor?: { name: string } | null; toUserId?: string | null }[]; cases: { id: string; referenceNo: string; title: string; status: string; createdAt: string }[] }
 interface Resp { items: Asset[]; counts: Record<string, number> }
 
 export const ASSET_STATUS: Record<string, { label: string; color: string }> = { IN_STORE: { label: "In store", color: "default" }, ISSUED: { label: "Issued", color: "blue" }, IN_REPAIR: { label: "In repair", color: "gold" }, LOST: { label: "Lost", color: "red" }, DISPOSED: { label: "Disposed", color: "default" } };
-const CATEGORIES = ["Laptop", "Desktop", "Monitor", "Printer", "Tablet", "Phone", "GPS / PDA", "Camera", "Projector", "Server / network", "Furniture", "Vehicle accessory", "Other"];
-const EVENT_LABEL: Record<string, string> = { CREATED: "Added to register", ISSUED: "Issued", RETURNED: "Returned to store", REPAIR: "Sent for repair", REPAIRED: "Back from repair", LOST: "Reported lost", DISPOSED: "Disposed", NOTE: "Note" };
+const CATEGORIES = ["Laptop", "Desktop", "Monitor", "Printer", "Tablet", "Phone", "GPS / PDA", "Camera", "Projector", "Server / network", "Furniture", "Vehicle", "Vehicle accessory", "Other"];
+const EVENT_LABEL: Record<string, string> = { CREATED: "Added to register", FLEET: "Sent to fleet management", ISSUED: "Issued", RETURNED: "Returned to store", REPAIR: "Sent for repair", REPAIRED: "Back from repair", LOST: "Reported lost", DISPOSED: "Disposed", NOTE: "Note" };
 
 function Assets() {
   const { message } = App.useApp();
@@ -37,6 +37,13 @@ function Assets() {
   const [moving, setMoving] = useState<{ kind: string } | null>(null);
   const [form] = Form.useForm();
   const [moveForm] = Form.useForm();
+  const [fleeting, setFleeting] = useState(false);
+  const [fleetForm] = Form.useForm();
+  // a vehicle enters fleet management from its asset record, never the other way round
+  const sendToFleet = async () => {
+    const v = await fleetForm.validateFields();
+    try { await api(`/api/assets/${openId}/fleet`, { method: "POST", json: v }); setFleeting(false); mutate(); mutateDetail(); message.success(`${v.registration.toUpperCase()} is now in fleet management`); } catch (e) { message.error((e as Error).message); }
+  };
 
   const save = async () => {
     const v = await form.validateFields();
@@ -83,7 +90,7 @@ function Assets() {
         {isLoading || !data ? <Skeleton active /> : data.items.length === 0 ? <Empty description={scope === "mine" || !isManager ? "Nothing is issued to you" : "No assets match"} /> : (
           <Table<Asset> rowKey="id" dataSource={data.items} size="small" pagination={{ pageSize: 25, hideOnSinglePage: true }} scroll={{ x: 900 }} onRow={(a) => ({ onClick: () => setOpenId(a.id), style: { cursor: "pointer" } })} columns={[
             { title: "Tag", width: 140, render: (_, a) => <span className="mono"><b>{a.tag}</b></span> },
-            { title: "Item", render: (_, a) => <span>{a.category}<div className="muted" style={{ fontSize: 12 }}>{[a.make, a.model].filter(Boolean).join(" ")}{a.serial ? ` · S/N ${a.serial}` : ""}</div></span> },
+            { title: "Item", render: (_, a) => <span>{a.category}{a.vehicles?.[0] && <Tag color="blue" style={{ marginLeft: 6 }}>in fleet · {a.vehicles[0].registration}</Tag>}<div className="muted" style={{ fontSize: 12 }}>{[a.make, a.model].filter(Boolean).join(" ")}{a.serial ? ` · S/N ${a.serial}` : ""}</div></span> },
             { title: "Status", width: 110, render: (_, a) => <Tag color={ASSET_STATUS[a.status]?.color}>{ASSET_STATUS[a.status]?.label || a.status}</Tag> },
             { title: "Holder", render: (_, a) => a.assignedTo?.name || <span className="muted">–</span> },
             { title: "Section / location", render: (_, a) => <span>{a.department?.name}{a.location ? <div className="muted" style={{ fontSize: 12 }}>{a.location}</div> : null}</span> },
@@ -117,6 +124,8 @@ function Assets() {
                 {detail.status === "IN_REPAIR" && <Button onClick={() => { setMoving({ kind: "REPAIRED" }); moveForm.resetFields(); }}>Repaired</Button>}
                 {detail.status !== "LOST" && detail.status !== "DISPOSED" && <Button danger onClick={() => { setMoving({ kind: "LOST" }); moveForm.resetFields(); }}>Lost</Button>}
                 {detail.status !== "DISPOSED" && <Button danger onClick={() => { setMoving({ kind: "DISPOSED" }); moveForm.resetFields(); }}>Dispose</Button>}
+                {detail.category === "Vehicle" && !detail.vehicles?.length && detail.status !== "LOST" && detail.status !== "DISPOSED" && <Button type="primary" icon={<CarOutlined />} onClick={() => { setFleeting(true); fleetForm.resetFields(); fleetForm.setFieldsValue({ type: "Double cab", odometer: 0 }); }}>Send to fleet</Button>}
+                {detail.vehicles?.[0] && <Link href="/app/fleet"><Button icon={<CarOutlined />}>In fleet: {detail.vehicles[0].registration}</Button></Link>}
                 <Button onClick={() => { setMoving({ kind: "NOTE" }); moveForm.resetFields(); }}>Add note</Button>
               </Space>
             )}
@@ -131,6 +140,17 @@ function Assets() {
         )}
       </Drawer>
 
+      <Modal open={fleeting} title={detail ? `Send ${detail.tag} to fleet management` : ""} onCancel={() => setFleeting(false)} onOk={sendToFleet} okText="Send to fleet" destroyOnHidden zIndex={1100}>
+        <Typography.Paragraph type="secondary">Creates the fleet record for this vehicle, linked to the asset. Make, model and the owning structure are taken from the asset; trips, drivers, odometer and fuel are then managed under Fleet & trips.</Typography.Paragraph>
+        <Form form={fleetForm} layout="vertical">
+          <Row gutter={12}>
+            <Col span={12}><Form.Item name="registration" label="Registration number" rules={[{ required: true, min: 2 }]}><Input placeholder="e.g. GZ 1234" /></Form.Item></Col>
+            <Col span={12}><Form.Item name="type" label="Type"><Select options={["Sedan", "Double cab", "SUV", "Minibus", "Truck", "Motorcycle"].map((x) => ({ value: x, label: x }))} /></Form.Item></Col>
+            <Col span={12}><Form.Item name="odometer" label="Odometer (km)"><InputNumber min={0} style={{ width: "100%" }} /></Form.Item></Col>
+            <Col span={24}><Form.Item name="notes" label="Notes"><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item></Col>
+          </Row>
+        </Form>
+      </Modal>
       <Modal open={!!moving} title={moving ? EVENT_LABEL[moving.kind] : ""} onCancel={() => setMoving(null)} onOk={move} okText="Record" destroyOnHidden>
         <Form form={moveForm} layout="vertical">
           {moving?.kind === "ISSUED" && <Form.Item name="toUserId" label="Issue to" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={(users || []).map((u) => ({ value: u.id, label: u.name }))} /></Form.Item>}
@@ -141,7 +161,7 @@ function Assets() {
       <Modal open={!!editing} title={editing === "new" ? "Add asset" : "Edit asset"} onCancel={() => setEditing(null)} onOk={save} okText="Save" width={680} destroyOnHidden>
         <Form form={form} layout="vertical">
           <Row gutter={12}>
-            <Col span={8}><Form.Item name="tag" label="Asset tag" rules={[{ required: true }]}><Input placeholder="ZS/ICT/0042" /></Form.Item></Col>
+            <Col span={8}><Form.Item name="tag" label="Asset number" extra={editing === "new" ? "Leave blank to take the next number." : undefined}><Input placeholder={editing === "new" ? "Automatic" : undefined} /></Form.Item></Col>
             <Col span={8}><Form.Item name="category" label="Category" rules={[{ required: true }]}><Select showSearch options={CATEGORIES.map((x) => ({ value: x, label: x }))} /></Form.Item></Col>
             <Col span={8}><Form.Item name="serial" label="Serial number"><Input /></Form.Item></Col>
             <Col span={12}><Form.Item name="make" label="Make"><Input placeholder="e.g. HP" /></Form.Item></Col>

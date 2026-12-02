@@ -6,6 +6,7 @@ import dayjs from "dayjs";
 import { useState } from "react";
 import { api, useMe } from "@/lib/client";
 import { PASSWORD_POLICY } from "@/lib/security";
+import { NumberingSettingsCard } from "@/components/NumberingSettingsCard";
 
 export default function OrganizationSettingsPage() {
   const { message } = App.useApp();
@@ -68,6 +69,7 @@ export default function OrganizationSettingsPage() {
           <Button type="primary" htmlType="submit">Save</Button>
         </Form>
       </Card>
+      <NumberingSettingsCard />
       <Card title="SLA escalation">
         <Typography.Paragraph type="secondary">
           Overdue approvals are escalated by a scheduled job hitting <span className="mono">POST /api/cron/escalate</span> with the <span className="mono">CRON_SECRET</span> bearer token.

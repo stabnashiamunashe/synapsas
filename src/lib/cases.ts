@@ -8,6 +8,7 @@ import { ROLE_RANK, hasRole, isSectionScoped } from "./roles";
 import { sendCaseUpdateEmail } from "./emails";
 import { notifyReporterWhatsApp } from "./whatsapp/notify";
 import { descendantIds, headFor } from "./org";
+import { nextReference } from "./numbering";
 import { CASE_DONE, CASE_TRANSITIONS, DEFAULT_CASE_SETTINGS, slaState, type CasePriority, type CaseSettings, type CaseStatus } from "./caseTypes";
 import type { OrgSettings, Role, SessionUser } from "./types";
 
@@ -19,13 +20,9 @@ export async function caseSettings(orgId: string): Promise<CaseSettingsFull> {
   return { ...DEFAULT_CASE_SETTINGS, ...(s.cases || {}) };
 }
 
-/** {PREFIX}-{year}-{seq 4 digits}; sequence restarts every year; retried on a unique-key collision. */
+/** Case reference in the organisation's numbering format (default PREFIX-year-0001, restarting every year). */
 export async function nextCaseReference(orgId: string, prefix: string) {
-  const year = new Date().getFullYear();
-  const p = `${prefix.toUpperCase()}-${year}-`;
-  const last = await prisma.case.findFirst({ where: { orgId, referenceNo: { startsWith: p } }, orderBy: { referenceNo: "desc" }, select: { referenceNo: true } });
-  const seq = last ? Number(last.referenceNo.slice(p.length)) + 1 : 1;
-  return `${p}${String(seq).padStart(4, "0")}`;
+  return nextReference(orgId, "CASE", prefix);
 }
 
 /** Active delegation = out of office; the delegate is the backup agent. */

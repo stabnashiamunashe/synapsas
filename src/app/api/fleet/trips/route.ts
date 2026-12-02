@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { nextReference } from "@/lib/numbering";
 import { prisma } from "@/lib/prisma";
 import { getQuery, ok, parseBody, withAuth } from "@/lib/api";
 import { hasRole } from "@/lib/auth";
@@ -25,7 +26,7 @@ const schema = z.object({ destination: z.string().min(2).max(255), purpose: z.st
 /** Direct booking by the transport office (no approval form), e.g. a standing arrangement. */
 export const POST = withAuth(async (req, { user }) => {
   const body = await parseBody(req, schema);
-  const t = await prisma.vehicleTrip.create({ data: { orgId: user.orgId, requesterId: body.requesterId || user.id, destination: body.destination, purpose: body.purpose, startsAt: new Date(body.startsAt), endsAt: new Date(body.endsAt), passengers: body.passengers || 1, projectId: body.projectId || null }, include: tripInclude });
+  const t = await prisma.vehicleTrip.create({ data: { orgId: user.orgId, referenceNo: await nextReference(user.orgId, "TRIP"), requesterId: body.requesterId || user.id, destination: body.destination, purpose: body.purpose, startsAt: new Date(body.startsAt), endsAt: new Date(body.endsAt), passengers: body.passengers || 1, projectId: body.projectId || null }, include: tripInclude });
   await audit(user.orgId, user.id, "trip.created", "VehicleTrip", t.id, { destination: t.destination, direct: true });
   return ok(t, { status: 201 });
 }, "MANAGER");

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { patternProblem } from "./numberingFormat";
 import { passwordProblems } from "./security";
 
 export const roleSchema = z.enum(["OWNER", "ADMIN", "DIRECTOR", "MANAGER", "SUPERVISOR", "MEMBER"]);
@@ -223,6 +224,11 @@ export const brandingSchema = z.object({
 
 export const orgSettingsSchema = z.object({
   cases: z.lazy(() => caseSettingsSchema).optional(),
+  numbering: z.object({
+    pattern: z.string().max(60).refine((p) => !patternProblem(p), { message: "Invalid reference pattern" }).optional(),
+    reset: z.enum(["YEARLY", "NEVER"]).optional(),
+    prefixes: z.object({ asset: z.string().regex(/^[A-Za-z0-9]{1,10}$/).optional(), trip: z.string().regex(/^[A-Za-z0-9]{1,10}$/).optional(), notice: z.string().regex(/^[A-Za-z0-9]{1,10}$/).optional() }).optional(),
+  }).optional(),
   timezone: z.string().optional(),
   currency: z.string().max(5).optional(),
   dateFormat: z.string().optional(),

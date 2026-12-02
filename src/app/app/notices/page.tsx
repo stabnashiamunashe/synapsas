@@ -8,7 +8,7 @@ import { api, formatDate, timeAgo, useApi, useMe } from "@/lib/client";
 import { orgLabel } from "@/lib/orgTree";
 import { ROLE_RANK } from "@/lib/roles";
 
-interface Notice { id: string; title: string; body: string; kind: string; departmentIds: string[]; roles: string[]; requiresAck: boolean; pinned: boolean; linkUrl?: string | null; publishedAt?: string | null; expiresAt?: string | null; createdAt: string; createdBy?: { name: string } | null; acknowledged: boolean; ackAt?: string | null; ackCount: number }
+interface Notice { id: string; referenceNo?: string | null; title: string; body: string; kind: string; departmentIds: string[]; roles: string[]; requiresAck: boolean; pinned: boolean; linkUrl?: string | null; publishedAt?: string | null; expiresAt?: string | null; createdAt: string; createdBy?: { name: string } | null; acknowledged: boolean; ackAt?: string | null; ackCount: number }
 interface Detail extends Notice { audienceCount: number; pending: { id: string; name: string; department: string }[]; acks: { ackAt: string; user: { id: string; name: string; department?: { name: string } | null } }[] }
 
 const KIND: Record<string, { label: string; color: string }> = { CIRCULAR: { label: "Circular", color: "blue" }, POLICY: { label: "Policy", color: "purple" }, ANNOUNCEMENT: { label: "Announcement", color: "green" }, MEMO: { label: "Memo", color: "gold" } };
@@ -57,6 +57,7 @@ function Notices() {
       {isLoading || !data ? <Skeleton active /> : view === "manage" ? (
         <Card>
           <Table<Notice> rowKey="id" dataSource={data} size="small" pagination={{ pageSize: 25, hideOnSinglePage: true }} scroll={{ x: 800 }} columns={[
+            { title: "Ref", width: 130, render: (_, n) => <span className="mono">{n.referenceNo || "–"}</span> },
             { title: "Notice", render: (_, n) => <a onClick={() => setOpenId(n.id)}>{n.pinned && <PushpinFilled style={{ color: "#d97706", marginRight: 6 }} />}<b>{n.title}</b></a> },
             { title: "Kind", width: 130, render: (_, n) => <Tag color={KIND[n.kind]?.color}>{KIND[n.kind]?.label || n.kind}</Tag> },
             { title: "Audience", width: 200, render: (_, n) => <span className="muted" style={{ fontSize: 12 }}>{n.departmentIds.length ? n.departmentIds.map((id) => departments?.find((d) => d.id === id)?.name || "?").join(", ") : "Everyone"}{n.roles.length ? ` · ${n.roles.join("/").toLowerCase()}` : ""}</span> },
@@ -78,6 +79,7 @@ function Notices() {
                   {n.requiresAck && (n.acknowledged ? <Tag icon={<CheckCircleOutlined />} color="green">Acknowledged</Tag> : <Tag color="red">Acknowledge</Tag>)}
                 </Space>
                 <Typography.Text strong style={{ display: "block", fontSize: 15 }}>{n.title}</Typography.Text>
+                {n.referenceNo && <span className="mono muted" style={{ fontSize: 12 }}>{n.referenceNo}</span>}
                 <Typography.Paragraph type="secondary" ellipsis={{ rows: 3 }} style={{ marginBottom: 6, whiteSpace: "pre-wrap" }}>{n.body}</Typography.Paragraph>
                 <div className="muted" style={{ fontSize: 12 }}>{n.createdBy?.name || "Administration"} · {timeAgo(n.publishedAt || n.createdAt)}{n.expiresAt ? ` · until ${formatDate(n.expiresAt)}` : ""}</div>
               </Card>

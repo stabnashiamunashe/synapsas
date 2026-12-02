@@ -5,6 +5,7 @@ import { ROLE_RANK } from "./roles";
 import { onRequestApproved } from "./advances";
 import { onTripRequestApproved } from "./fleet";
 import { onLeaveApproved } from "./leave";
+import { nextReference } from "./numbering";
 import { parseJson, toJson } from "./json";
 import { evaluateCondition, normaliseFormData, renderTemplate } from "./formula";
 import { extractCost } from "./cost";
@@ -237,12 +238,9 @@ export function publicRequest(r: RequestWithRels) {
 }
 
 export async function nextReferenceNo(templateId: string) {
-  const t = await prisma.workflowTemplate.update({
-    where: { id: templateId },
-    data: { counter: { increment: 1 } },
-  });
-  const year = new Date().getFullYear();
-  return `${t.prefix}-${year}-${String(t.counter).padStart(4, "0")}`;
+  // the counter on the workflow is its usage count; the reference itself comes from the organisation's numbering
+  const t = await prisma.workflowTemplate.update({ where: { id: templateId }, data: { counter: { increment: 1 } } });
+  return nextReference(t.orgId, "REQUEST", t.prefix);
 }
 
 /** Validate required fields against the template definition. */

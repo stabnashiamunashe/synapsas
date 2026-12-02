@@ -10,8 +10,8 @@ import { api, formatDate, useApi, useMe } from "@/lib/client";
 import { orgLabel } from "@/lib/orgTree";
 import { ROLE_RANK } from "@/lib/roles";
 
-interface Vehicle { id: string; registration: string; make?: string | null; model?: string | null; type: string; status: string; odometer: number; department?: { id: string; name: string } | null; notes?: string | null; nextTrip?: { id: string; destination: string; startsAt: string; endsAt: string; status: string } | null; free?: boolean }
-interface Trip { id: string; destination: string; purpose: string; passengers: number; startsAt: string; endsAt: string; status: string; odometerStart?: number | null; odometerEnd?: number | null; fuelLitres?: number | null; notes?: string | null; vehicle?: { id: string; registration: string; make?: string | null; model?: string | null } | null; driver?: { id: string; name: string } | null; requester: { id: string; name: string; department?: { name: string } | null }; project?: { id: string; code: string } | null; request?: { id: string; referenceNo: string } | null }
+interface Vehicle { id: string; registration: string; asset?: { id: string; tag: string } | null; make?: string | null; model?: string | null; type: string; status: string; odometer: number; department?: { id: string; name: string } | null; notes?: string | null; nextTrip?: { id: string; destination: string; startsAt: string; endsAt: string; status: string } | null; free?: boolean }
+interface Trip { id: string; referenceNo?: string | null; destination: string; purpose: string; passengers: number; startsAt: string; endsAt: string; status: string; odometerStart?: number | null; odometerEnd?: number | null; fuelLitres?: number | null; notes?: string | null; vehicle?: { id: string; registration: string; make?: string | null; model?: string | null } | null; driver?: { id: string; name: string } | null; requester: { id: string; name: string; department?: { name: string } | null }; project?: { id: string; code: string } | null; request?: { id: string; referenceNo: string } | null }
 
 const V_STATUS: Record<string, { label: string; color: string }> = { AVAILABLE: { label: "Available", color: "green" }, IN_USE: { label: "On a trip", color: "blue" }, MAINTENANCE: { label: "Maintenance", color: "gold" }, RETIRED: { label: "Retired", color: "default" } };
 const T_STATUS: Record<string, { label: string; color: string }> = { PLANNED: { label: "Needs vehicle", color: "gold" }, ASSIGNED: { label: "Assigned", color: "blue" }, ONGOING: { label: "On the road", color: "purple" }, COMPLETED: { label: "Completed", color: "green" }, CANCELLED: { label: "Cancelled", color: "default" } };
@@ -57,6 +57,7 @@ export default function FleetPage() {
   const maint = (vehicles || []).filter((v) => v.status === "MAINTENANCE").length;
 
   const tripCols = [
+    { title: "Ref", width: 130, render: (_: unknown, t: Trip) => <span className="mono">{t.referenceNo || "–"}</span> },
     { title: "When", width: 170, render: (_: unknown, t: Trip) => <span>{formatDate(t.startsAt)}{dayjs(t.endsAt).isSame(t.startsAt, "day") ? "" : ` – ${formatDate(t.endsAt)}`}</span> },
     { title: "Destination / purpose", render: (_: unknown, t: Trip) => <span><b>{t.destination}</b>{t.project && <Tag style={{ marginLeft: 6 }}>{t.project.code}</Tag>}<div className="muted" style={{ fontSize: 12 }}>{t.purpose}{t.request ? <> · <Link href={`/app/requests/${t.request.id}`}>{t.request.referenceNo}</Link></> : null}</div></span> },
     { title: "Requested by", render: (_: unknown, t: Trip) => <span>{t.requester.name}<div className="muted" style={{ fontSize: 12 }}>{t.requester.department?.name} · {t.passengers} pax</div></span> },
@@ -83,7 +84,7 @@ export default function FleetPage() {
         </div>
         <Space wrap>
           {isManager && <Button icon={<PlusOutlined />} onClick={() => { setBooking(true); bookForm.resetFields(); }}>Book directly</Button>}
-          {isManager && <Button type="primary" icon={<CarOutlined />} onClick={() => { setEditingV("new"); vForm.resetFields(); vForm.setFieldsValue({ type: "Double cab", status: "AVAILABLE", odometer: 0 }); }}>Add vehicle</Button>}
+          {isManager && <Link href="/app/assets"><Button type="primary" icon={<CarOutlined />} title="Vehicles are entered in the asset register (category Vehicle) and sent to fleet from there">Add vehicle in asset register</Button></Link>}
         </Space>
       </div>
       {isManager && (
@@ -104,7 +105,7 @@ export default function FleetPage() {
           <Card>
             {!vehicles ? <Skeleton active /> : vehicles.length === 0 ? <Empty description="No vehicles on the fleet list yet" /> : (
               <Table<Vehicle> rowKey="id" dataSource={vehicles} size="small" pagination={false} scroll={{ x: 800 }} columns={[
-                { title: "Registration", width: 140, render: (_, v) => <b className="mono">{v.registration}</b> },
+                { title: "Registration", width: 170, render: (_, v) => <span><b className="mono">{v.registration}</b><div className="muted mono" style={{ fontSize: 11 }}>{v.asset ? <Link href="/app/assets">{v.asset.tag}</Link> : "no asset record"}</div></span> },
                 { title: "Vehicle", render: (_, v) => <span>{[v.make, v.model].filter(Boolean).join(" ") || "–"}<div className="muted" style={{ fontSize: 12 }}>{v.type}{v.department ? ` · ${v.department.name}` : ""}</div></span> },
                 { title: "Status", width: 120, render: (_, v) => <Tag color={V_STATUS[v.status]?.color}>{V_STATUS[v.status]?.label || v.status}</Tag> },
                 { title: "Odometer", width: 110, align: "right", render: (_, v) => `${v.odometer.toLocaleString()} km` },
