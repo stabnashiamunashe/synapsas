@@ -58,6 +58,7 @@ export const NAV: NavItem[] = [
 
   // Resources
   { key: "/app/advances", label: "Advances ledger", icon: "wallet", group: "Resources", description: "T&S advance accounts, clearances, refunds and recoveries", keywords: "advance account balance finance clearance overdue" },
+  { key: "/app/advances/voucher", label: "Payment voucher", icon: "wallet", group: "Resources", description: "Finance: the advances to pay for a project, with SAP appropriation codes, downloadable as the Agency's Excel voucher", keywords: "payment voucher finance sap parking payee vendor appropriation gl disbursement advances report excel" },
   { key: "/app/assets", label: "Asset register", icon: "laptop", group: "Resources", description: "Equipment, holders, movements, repairs and warranties", keywords: "equipment inventory laptop tablet gps issue return" },
   { key: "/app/fleet", label: "Fleet & trips", icon: "car", group: "Resources", description: "Vehicles, trip bookings, drivers, odometer and fuel", keywords: "vehicle transport booking driver trip" },
 
