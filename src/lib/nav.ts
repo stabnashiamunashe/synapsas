@@ -77,6 +77,7 @@ export const NAV: NavItem[] = [
   { key: "/app/audit", label: "Audit log", icon: "audit", group: "Administration", minRole: "ADMIN", description: "Immutable record of every action, sign-in and change", keywords: "security log trail compliance" },
   { key: "/app/settings/branding", label: "Settings", icon: "setting", group: "Administration", minRole: "ADMIN", description: "Branding, organisation, security, portal, WhatsApp, API", keywords: "configuration preferences", match: "/app/settings(?!/delegations|/whatsapp|/service-desk)" },
   { key: "/app/settings/organization", label: "Organisation & security", icon: "safety", group: "Administration", minRole: "ADMIN", sidebar: false, description: "Name, currency, password and session rules, leave entitlement, public holidays", keywords: "security policy holidays entitlement lockout 2fa" },
+  { key: "/app/settings/backups", label: "Backups & restore", icon: "safety", group: "Administration", minRole: "OWNER", sidebar: false, description: "Encrypted scheduled backups to DigitalOcean, and restore", keywords: "backup restore digitalocean spaces recovery key disaster" },
   { key: "/app/settings/api", label: "API & webhooks", icon: "api", group: "Administration", minRole: "ADMIN", sidebar: false, description: "API keys and signed webhooks for integrations", keywords: "integration keys webhook finance system" },
 
   // Account

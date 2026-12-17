@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { maintenanceReason } from "@/lib/maintenance";
 
 /**
  * Per-request Content-Security-Policy with a nonce (OWASP: strict CSP, no 'unsafe-inline' for scripts).
@@ -6,6 +7,11 @@ import { NextResponse, type NextRequest } from "next/server";
  * Styles remain 'unsafe-inline' because Ant Design's CSS-in-JS injects style elements at runtime.
  */
 export function proxy(request: NextRequest) {
+  // During a restore nothing may write: the change would be lost. Reading goes on, so the progress can be followed.
+  const { pathname } = request.nextUrl;
+  if (maintenanceReason() && pathname.startsWith("/api/") && (!["GET", "HEAD", "OPTIONS"].includes(request.method) || pathname.startsWith("/api/cron/"))) {
+    return NextResponse.json({ ok: false, error: "The system is being restored from a backup. Please try again in a few minutes." }, { status: 503, headers: { "retry-after": "120", "cache-control": "no-store" } });
+  }
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV !== "production";
   const csp = [

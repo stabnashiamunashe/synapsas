@@ -5,6 +5,7 @@ node_modules
 .env.*
 !.env.example
 uploads/*
+backups
 docs
 *.md
 !README.md

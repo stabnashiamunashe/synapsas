@@ -20,6 +20,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
       { key: "/app/settings/whatsapp", label: <Link href="/app/settings/whatsapp">WhatsApp</Link> },
       { key: "/app/settings/api", label: <Link href="/app/settings/api">API & webhooks</Link> },
     ] : []),
+    ...(me?.user.role === "OWNER" ? [{ key: "/app/settings/backups", label: <Link href="/app/settings/backups">Backups & restore</Link> }] : []),
     { key: "/app/settings/delegations", label: <Link href="/app/settings/delegations">Out of office</Link> },
   ];
   return (

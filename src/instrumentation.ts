@@ -19,4 +19,9 @@ export async function register() {
     // Throwing from register() aborts server start-up (and avoids process.exit, which the Edge bundler flags).
     throw new Error("[startup] Refusing to start with insecure configuration:\n - " + problems.join("\n - "));
   }
+  if (process.env.BACKUP_SCHEDULER !== "0") {
+    const { recover, startScheduler } = await import("./lib/backup/engine");
+    await recover().catch((e) => console.error("[startup] backup recovery", e));
+    startScheduler();
+  }
 }

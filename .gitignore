@@ -44,6 +44,7 @@ next-env.d.ts
 prisma/dev.db*
 uploads/*
 !uploads/.gitkeep
+/backups/
 
 # generated manual html (PDF and images are committed)
 docs/manual/manual.html

@@ -903,7 +903,7 @@ model Licence {
   orgId             String
   typeId            String
   referenceNo       String    @db.VarChar(40) // application reference, e.g. LA-2026-0001
-  licenceNo         String?   @db.VarChar(40) // issued number, e.g. RLB/SHP/2026/0001
+  licenceNo         String?   @db.VarChar(40) // issued number, e.g. RTC/SHP/2026/0001
   status            String    @default("SUBMITTED") // DRAFT | SUBMITTED | UNDER_REVIEW | INSPECTION | APPROVED | ISSUED | REJECTED | EXPIRED | SUSPENDED | REVOKED | CANCELLED
   applicantName     String    @db.VarChar(160)
   tradingName       String?   @db.VarChar(160)
@@ -1047,7 +1047,7 @@ model RecordFile {
 model Correspondence {
   id             String    @id @default(cuid())
   orgId          String
-  referenceNo    String    @db.VarChar(40) // registry number CMC/IN/2026/0001 or CMC/OUT/2026/0001
+  referenceNo    String    @db.VarChar(40) // registry number RTC/IN/2026/0001 or RTC/OUT/2026/0001
   direction      String    @db.VarChar(3) // IN | OUT
   docType        String    @default("LETTER") @db.VarChar(24) // LETTER | EMAIL | MEMO | INVOICE | NOTICE | COURT | TENDER | REPORT | APPLICATION | OTHER
   subject        String    @db.VarChar(255)
@@ -1131,4 +1131,51 @@ model CorrespondenceAttachment {
   uploader User?          @relation("RecordUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
 
   @@index([recordId])
+}
+
+// ---------------------------------------------------------------------------
+// Backups. These two tables describe this server, not the council's data: they are left out of every backup and are
+// untouched by a restore, so the storage settings and the history survive one. No relations, on purpose.
+// ---------------------------------------------------------------------------
+model BackupConfig {
+  id             String    @id @default("default") @db.VarChar(20)
+  enabled        Boolean   @default(false)
+  region         String    @default("fra1") @db.VarChar(20)
+  bucket         String    @default("") @db.VarChar(80)
+  prefix         String    @default("backups") @db.VarChar(120)
+  accessKey      String?   @db.VarChar(200)
+  secretKeyEnc   String?   @db.Text // encrypted with a key derived from AUTH_SECRET
+  keyringEnc     String?   @db.Text // encrypted JSON: { active, pending, keys: { id: base64 } }
+  frequency      String    @default("DAILY") @db.VarChar(10) // HOURLY | DAILY | WEEKLY
+  everyHours     Int       @default(6)
+  timeOfDay      String    @default("01:30") @db.VarChar(5) // in the organisation's time zone
+  weekday        Int       @default(0) // 0 = Sunday, for WEEKLY
+  keepDays       Int       @default(30)
+  keepMonthly    Int       @default(12)
+  keepLocal      Int       @default(3) // copies also kept on this server
+  nextRunAt      DateTime?
+  attempts       Int       @default(0) // failed tries of the current scheduled run
+  staleAlertAt   DateTime?
+  testedAt       DateTime?
+  updatedByName  String?   @db.VarChar(191)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+model BackupRun {
+  id            String    @id @default(cuid())
+  kind          String    @db.VarChar(10) // BACKUP | RESTORE
+  trigger       String    @db.VarChar(12) // scheduled | manual | prerestore
+  status        String    @default("RUNNING") @db.VarChar(10) // RUNNING | DONE | FAILED
+  name          String?   @db.VarChar(120)
+  sizeBytes     BigInt?
+  sha256        String?   @db.VarChar(64)
+  uploaded      Boolean   @default(false)
+  error         String?   @db.Text
+  startedByName String?   @db.VarChar(191)
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+
+  @@index([startedAt])
+  @@index([name])
 }
