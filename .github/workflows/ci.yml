@@ -47,10 +47,14 @@ jobs:
         run: shellcheck --severity=warning scripts/install-server.sh scripts/set-domain.sh scripts/deploy-docker.sh scripts/nginx-site.sh scripts/run-job.sh docker-entrypoint.sh
       - name: Storage for the test
         run: |
-          docker run -d --name store -p 9000:9000 -e MINIO_ROOT_USER=ci-access-key -e MINIO_ROOT_PASSWORD=ci-secret-key-123 minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
-          for i in $(seq 30); do curl -fsS http://127.0.0.1:9000/minio/health/live && break; sleep 1; done
-          docker exec store mc alias set local http://127.0.0.1:9000 ci-access-key ci-secret-key-123
-          docker exec store mc mb local/ruwa-backups
+          mkdir -p "$RUNNER_TEMP/store"
+          docker run -d --name store -p 9000:7070 -v "$RUNNER_TEMP/store:/data" -e ROOT_ACCESS_KEY=ci-access-key -e ROOT_SECRET_KEY=ci-secret-key-123 versity/versitygw:v1.12.0 posix /data
+          for i in $(seq 30); do
+            made="$(curl -sS -X PUT -o answer.txt -w '%{http_code}' --aws-sigv4 aws:amz:us-east-1:s3 --user ci-access-key:ci-secret-key-123 -H 'x-amz-object-ownership: BucketOwnerPreferred' http://127.0.0.1:9000/ruwa-backups || true)"
+            [ "$made" = 200 ] && exit 0
+            sleep 1
+          done
+          echo "::error::storage: $made $(tr '\n' ' ' < answer.txt) $(docker logs store 2>&1 | tail -5 | tr '\n' '|')"; exit 1
       - name: Install
         run: |
           set -o pipefail

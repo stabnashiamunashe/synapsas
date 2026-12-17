@@ -175,7 +175,7 @@ export default function BackupsPage() {
 
       <Card title="Backups" extra={
         <Space wrap>
-          <Button icon={<ReloadOutlined />} onClick={() => act("refresh", refresh)} loading={busy === "refresh"}>Refresh</Button>
+          <Button aria-label="Refresh" title="Refresh" icon={<ReloadOutlined />} onClick={() => act("refresh", refresh)} loading={busy === "refresh"} />
           <Tooltip title={keyReady ? undefined : "Create the recovery key first"}><Button type="primary" icon={<CloudUploadOutlined />} disabled={!keyReady || !!running} loading={busy === "run"}
             onClick={() => act("run", async () => { await api("/api/backups/run", { method: "POST" }); setJob({ id: "", kind: "BACKUP", phase: "Starting", percent: null, startedAt: new Date().toISOString() }); })}>Back up now</Button></Tooltip>
         </Space>}>
