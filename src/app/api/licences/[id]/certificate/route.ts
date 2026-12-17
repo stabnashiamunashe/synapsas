@@ -11,7 +11,7 @@ export const GET = withAuth(async (_req, { params, user }) => {
   const l = await prisma.licence.findFirst({ where: { id: params.id, orgId: user.orgId }, include: { type: true, org: { select: { name: true, branding: true } } } });
   if (!l || !l.licenceNo) throw notFound("This application has not been issued a licence yet");
   const b = parseJson<BrandingSettings>(l.org.branding, {});
-  const colour = b.primaryColor || "#B5491A";
+  const colour = b.primaryColor || "#1E7B34";
   const logo = b.logoUrl ? `<img src="${escapeHtml(b.logoUrl)}" alt="" style="height:96px">` : "";
   const status = l.status === "ISSUED" ? (l.expiresAt && l.expiresAt < new Date() ? "EXPIRED" : "VALID") : l.status;
   const e = (v: unknown) => escapeHtml(String(v ?? ""));

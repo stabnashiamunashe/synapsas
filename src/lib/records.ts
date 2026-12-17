@@ -55,7 +55,7 @@ export function recordScope(user: SessionUser, access: Awaited<ReturnType<typeof
   return { OR: own };
 }
 
-/** Registry number CMC/IN/2026/0001 or CMC/OUT/2026/0001: council prefix, direction, year, sequence per year. */
+/** Registry number RTC/IN/2026/0001 or RTC/OUT/2026/0001: council prefix, direction, year, sequence per year. */
 export async function nextRecordReference(orgId: string, direction: "IN" | "OUT", prefix: string) {
   const p = `${prefix}/${direction}/${new Date().getFullYear()}/`;
   const last = await prisma.correspondence.findFirst({ where: { orgId, referenceNo: { startsWith: p } }, orderBy: { referenceNo: "desc" }, select: { referenceNo: true } });

@@ -35,7 +35,7 @@ export const POST = withAuth(async (req, { user }) => {
   if (!cfg.configured) throw badRequest("WhatsApp is not configured on the server (WHATSAPP_ACCESS_TOKEN / WHATSAPP_PHONE_NUMBER_ID)");
   const sent = mode === "template"
     ? await sendWhatsApp(to, { type: "template", name: cfg.templates.caseCreated || "hello_world", language: cfg.templates.caseCreated ? cfg.templates.language : "en_US", bodyParams: cfg.templates.caseCreated ? ["ZS-TEST-0001", "Test message from settings", "24"] : [], urlButtonParam: cfg.templates.caseCreated ? "ZS-TEST-0001" : undefined }, { orgId: user.orgId })
-    : await sendWhatsApp(to, { type: "buttons", header: "Test", body: `Hello from ${process.env.NEXT_PUBLIC_APP_NAME || "ZimStat Approvals"}. Buttons are working.`, buttons: [{ id: "go_menu", title: "Main menu" }] }, { orgId: user.orgId });
+    : await sendWhatsApp(to, { type: "buttons", header: "Test", body: `Hello from ${process.env.NEXT_PUBLIC_APP_NAME || "Ruwa Town Council"}. Buttons are working.`, buttons: [{ id: "go_menu", title: "Main menu" }] }, { orgId: user.orgId });
   await audit(user.orgId, user.id, "whatsapp.test_sent", "Organization", user.orgId, { to: to.replace(/\d(?=\d{3})/g, "•"), mode, sent });
   if (!sent) throw badRequest("Meta rejected the message; see the message log for the error.");
   return ok({ sent });

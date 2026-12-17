@@ -32,7 +32,7 @@ export default function ServiceDeskSettingsPage() {
           <Col xs={24} md={6}><Form.Item name="publicPortal" label="Accept reports from the public" valuePropName="checked"><Switch /></Form.Item></Col>
           <Col xs={24} md={9}><Form.Item name="contactEmail" label="Contact email" rules={[{ type: "email" }]}><Input /></Form.Item></Col>
           <Col xs={24} md={9}><Form.Item name="contactPhone" label="Contact phone"><Input /></Form.Item></Col>
-          <Col xs={24}><Form.Item name="portalHeading" label="Heading"><Input placeholder="Report an issue or request a service from ZimStat" /></Form.Item></Col>
+          <Col xs={24}><Form.Item name="portalHeading" label="Heading"><Input placeholder="Report an issue or request a service from the council" /></Form.Item></Col>
           <Col xs={24}><Form.Item name="portalSubtext" label="Introduction"><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item></Col>
           <Col xs={24} md={18}><Form.Item name="announcement" label="Announcement banner"><Input placeholder="e.g. The data request desk is closed on 18 April." /></Form.Item></Col>
           <Col xs={24} md={6}><Form.Item name="announcementActive" label="Show announcement" valuePropName="checked"><Switch /></Form.Item></Col>

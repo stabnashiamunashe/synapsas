@@ -60,7 +60,7 @@ function RecordFields({ direction, form, users, departments, files, incoming, ed
       <Col span={8}><Form.Item name="letterDate" label="Date on the document"><DatePicker style={{ width: "100%" }} /></Form.Item></Col>
       <Col span={8}><Form.Item name="priority" label="Priority"><Select options={["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((p) => ({ value: p, label: p[0] + p.slice(1).toLowerCase() }))} /></Form.Item></Col>
       <Col span={12}><Form.Item name="fileId" label="File (file plan)"><Select allowClear showSearch optionFilterProp="label" placeholder="Place on a file now or when filing" options={files.map((f) => ({ value: f.id, label: `${f.fileNo} · ${f.title}` }))} /></Form.Item></Col>
-      <Col span={12}><Form.Item name="relatedRef" label="Related case / licence / request"><Input placeholder="e.g. LA-2026-0006 or CMC-0042" /></Form.Item></Col>
+      <Col span={12}><Form.Item name="relatedRef" label="Related case / licence / request"><Input placeholder="e.g. LA-2026-0006 or RTC-0042" /></Form.Item></Col>
       {direction === "IN" ? (
         <>
           <Col span={12}><Form.Item name="departmentId" label="Route to department"><Select allowClear showSearch optionFilterProp="label" options={departments.map((d) => ({ value: d.id, label: d.name }))} onChange={() => form.setFieldValue("assignedToId", undefined)} /></Form.Item></Col>
@@ -302,7 +302,7 @@ function Records() {
       <Modal open={settingsOpen} title="Registry settings" onCancel={() => setSettingsOpen(false)} onOk={saveSettings} okText="Save" destroyOnHidden>
         <Form form={setForm} layout="vertical">
           <Form.Item name="clerkIds" label="Registry clerks" extra="These officers register, route and file mail for the whole council (managers and administrators always can)"><Select mode="multiple" showSearch optionFilterProp="label" options={(users || []).map((u) => ({ value: u.id, label: u.name }))} /></Form.Item>
-          <Form.Item name="prefix" label="Registry number prefix" extra="Numbers look like PREFIX/IN/2026/0001; blank uses the council prefix"><Input placeholder="CMC" maxLength={12} /></Form.Item>
+          <Form.Item name="prefix" label="Registry number prefix" extra="Numbers look like PREFIX/IN/2026/0001; blank uses the council prefix"><Input placeholder="RTC" maxLength={12} /></Form.Item>
           <Form.Item name="replyDays" label="Standard reply time (days)" rules={[{ required: true }]}><InputNumber min={1} max={90} style={{ width: "100%" }} /></Form.Item>
         </Form>
       </Modal>

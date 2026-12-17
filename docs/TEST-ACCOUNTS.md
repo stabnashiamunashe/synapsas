@@ -1,4 +1,4 @@
-# Municipality of Chitungwiza demo accounts
+# Ruwa Town Council demo accounts
 
 Loaded by the seed (`docker compose --profile seed run --rm seed`, or `npm run db:seed` locally). All names are fictional.
 
@@ -8,22 +8,22 @@ Sign-in page: `https://<your-host>/login` (locally `http://localhost:3000/login`
 
 | Email | Name | Role | Position | Department | Reports to |
 | --- | --- | --- | --- | --- | --- |
-| ict.admin@chitungwiza.co.zw | Tendai Moyo | OWNER | ICT Systems Administrator | ICT Unit | ICT Manager |
-| secretary@chitungwiza.co.zw | Rufaro Chikwanha | ADMIN | Town Clerk | Town Clerk's Office | – |
-| treasurer@chitungwiza.co.zw | Nyasha Dube | ADMIN | Treasurer (head of Finance) | Finance (Treasury) | Town Clerk |
-| accountant@chitungwiza.co.zw | Farai Ncube | MANAGER | Accountant | Finance (Treasury) | Treasurer |
-| cashier@chitungwiza.co.zw | Rudo Mutasa | MEMBER | Revenue Officer (cashier; receipts licence fees) | Finance (Treasury) | Accountant |
-| admin.officer@chitungwiza.co.zw | Chipo Mlambo | MANAGER | Administration & HR Officer (head of Admin; transport) | Administration & HR | Town Clerk |
-| registry@chitungwiza.co.zw | Blessing Sibanda | MEMBER | Registry Clerk | Administration & HR | Admin Officer |
-| internal.audit@chitungwiza.co.zw | Tapiwa Gumbo | MANAGER | Internal Auditor | Internal Audit | Town Clerk |
-| ict.head@chitungwiza.co.zw | Kudzai Mhlanga | MANAGER | ICT Manager | ICT Unit | Town Clerk |
-| engineer@chitungwiza.co.zw | Tariro Chigumba | MANAGER | Director of Engineering & Works (approves building plans) | Engineering & Works | Town Clerk |
-| works.supervisor@chitungwiza.co.zw | Munyaradzi Zvobgo | MANAGER | Works Supervisor | Engineering & Works | Director of Engineering |
-| l.officer@chitungwiza.co.zw | Leonard Officer | MEMBER | ICT Technician | ICT Unit | ICT Manager |
-| p.officer@chitungwiza.co.zw | Pamela Officer | MEMBER | Roads Foreman | Engineering & Works | Works Supervisor |
-| **health.officer@chitungwiza.co.zw** | Tsitsi Marimo | MANAGER | Environmental Health Officer (head of Health, Housing & Community Services; **approves and issues licences**) | Health, Housing & Community Services | Town Clerk |
-| **licensing@chitungwiza.co.zw** | Simbarashe Chawira | MEMBER | Licensing Officer (logs applications, checks documents, records fees) | Health, Housing & Community Services | Health Officer |
-| **inspector@chitungwiza.co.zw** | Grace Mapfumo | MEMBER | Health Inspector (records inspection results) | Health, Housing & Community Services | Health Officer |
+| ict.admin@ruwa.org.zw | Tendai Moyo | OWNER | ICT Systems Administrator | ICT Unit | ICT Manager |
+| secretary@ruwa.org.zw | Rufaro Chikwanha | ADMIN | Town Clerk | Town Clerk's Office | – |
+| treasurer@ruwa.org.zw | Nyasha Dube | ADMIN | Treasurer (head of Finance) | Finance (Treasury) | Town Clerk |
+| accountant@ruwa.org.zw | Farai Ncube | MANAGER | Accountant | Finance (Treasury) | Treasurer |
+| cashier@ruwa.org.zw | Rudo Mutasa | MEMBER | Revenue Officer (cashier; receipts licence fees) | Finance (Treasury) | Accountant |
+| admin.officer@ruwa.org.zw | Chipo Mlambo | MANAGER | Administration & HR Officer (head of Admin; transport) | Administration & HR | Town Clerk |
+| registry@ruwa.org.zw | Blessing Sibanda | MEMBER | Registry Clerk | Administration & HR | Admin Officer |
+| internal.audit@ruwa.org.zw | Tapiwa Gumbo | MANAGER | Internal Auditor | Internal Audit | Town Clerk |
+| ict.head@ruwa.org.zw | Kudzai Mhlanga | MANAGER | ICT Manager | ICT Unit | Town Clerk |
+| engineer@ruwa.org.zw | Tariro Chigumba | MANAGER | Director of Engineering & Works (approves building plans) | Engineering & Works | Town Clerk |
+| works.supervisor@ruwa.org.zw | Munyaradzi Zvobgo | MANAGER | Works Supervisor | Engineering & Works | Director of Engineering |
+| l.officer@ruwa.org.zw | Leonard Officer | MEMBER | ICT Technician | ICT Unit | ICT Manager |
+| p.officer@ruwa.org.zw | Pamela Officer | MEMBER | Roads Foreman | Engineering & Works | Works Supervisor |
+| **health.officer@ruwa.org.zw** | Tsitsi Marimo | MANAGER | Environmental Health Officer (head of Health, Housing & Community Services; **approves and issues licences**) | Health, Housing & Community Services | Town Clerk |
+| **licensing@ruwa.org.zw** | Simbarashe Chawira | MEMBER | Licensing Officer (logs applications, checks documents, records fees) | Health, Housing & Community Services | Health Officer |
+| **inspector@ruwa.org.zw** | Grace Mapfumo | MEMBER | Health Inspector (records inspection results) | Health, Housing & Community Services | Health Officer |
 
 ## Suggested demo walk-through
 
@@ -35,9 +35,9 @@ Sign-in page: `https://<your-host>/login` (locally `http://localhost:3000/login`
 | 4 | inspector | Licensing → *Mine* | **Record inspection result**: Passed / Passed with conditions / Failed. A failed inspection sends the application back for re-inspection or rejection. |
 | 5 | health.officer | Open the application | **Approve** (optionally attach conditions). Status becomes *Approved · fee due*. |
 | 6 | cashier | Open the application | **Record payment** with the receipt number. |
-| 7 | health.officer | Open the application | **Issue licence**: number `CMC/SHP/<year>/nnnn`, validity dates. Click **Certificate** to print. |
+| 7 | health.officer | Open the application | **Issue licence**: number `RTC/SHP/<year>/nnnn`, validity dates. Click **Certificate** to print. |
 | 8 | anyone | `/verify` (public, no sign-in) | Enter the licence number: shows *Valid* with holder, premises and expiry. |
-| 9 | health.officer | Licensing → *Expiring* | `CMC/HWK/…/0203` is expired: **Renew** opens a linked renewal application with the applicant's details copied. |
+| 9 | health.officer | Licensing → *Expiring* | `RTC/HWK/…/0203` is expired: **Renew** opens a linked renewal application with the applicant's details copied. |
 | 10 | health.officer | Licensing → open `Gwaze Hardware` | A **suspended** licence with the reason on record; **Reinstate** or **Revoke** from *More*. |
 | 11 | secretary (admin) | Licensing → **Licence types & fees** | Edit the fee schedule, validity, inspection requirement and required documents. |
 | 12 | nobody (public) | `/apply` | Apply for a *Hawker / vendor permit* as a citizen: fee and required documents are shown, documents can be attached per requirement, a reference comes back. Then `/verify` → *Track my application* with the reference and phone number: status, next step, upload buttons for outstanding documents. |
