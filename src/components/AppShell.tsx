@@ -67,8 +67,7 @@ function Shell({ branding, orgName, session, children }: {
     try {
       await api("/api/auth/password/change", { method: "POST", json: { currentPassword: v.currentPassword, newPassword: v.newPassword } });
       message.success("Password updated");
-      pwForm.resetFields();
-      mutate();
+      window.location.reload(); // everything the server refused until now has to load again
     } catch (e) {
       const err = e as { message: string; details?: { message: string }[] };
       message.error(err.details?.length ? err.details.map((d) => d.message).join(". ") : err.message);
@@ -192,10 +191,11 @@ function Shell({ branding, orgName, session, children }: {
 
       <Modal open={mustChangePassword} closable={false} mask={{ closable: false }} keyboard={false} title="Set a new password to continue" onOk={changePassword} confirmLoading={changing} okText="Update password" cancelButtonProps={{ style: { display: "none" } }}>
         <Typography.Paragraph type="secondary">You signed in with a temporary password. {PASSWORD_POLICY.description}</Typography.Paragraph>
-        <Form form={pwForm} layout="vertical">
+        <Form form={pwForm} layout="vertical" onFinish={changePassword}>
           <Form.Item name="currentPassword" label="Temporary password" rules={[{ required: true }]}><Input.Password autoComplete="current-password" /></Form.Item>
           <Form.Item name="newPassword" label="New password" rules={[{ required: true, min: PASSWORD_POLICY.minLength }]}><Input.Password autoComplete="new-password" /></Form.Item>
           <Form.Item name="confirm" label="Confirm new password" dependencies={["newPassword"]} rules={[{ required: true }, ({ getFieldValue }) => ({ validator: (_, v) => (v === getFieldValue("newPassword") ? Promise.resolve() : Promise.reject(new Error("Passwords do not match"))) })]}><Input.Password autoComplete="new-password" /></Form.Item>
+          <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
         </Form>
       </Modal>
     </Layout>

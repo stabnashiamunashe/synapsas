@@ -114,21 +114,21 @@ export async function getSession(): Promise<SessionClaims | null> {
  * Cookie session validated against the database: user still active, session not revoked,
  * role taken from the DB (so role changes apply immediately).
  */
-export async function getVerifiedSession(): Promise<SessionUser | null> {
+export async function getVerifiedSession(): Promise<(SessionUser & { mustChangePassword?: boolean }) | null> {
   const s = await getSession();
   if (!s) return null;
   const u = await prisma.user.findUnique({
     where: { id: s.id },
-    select: { id: true, orgId: true, role: true, email: true, name: true, isActive: true, sessionVersion: true },
+    select: { id: true, orgId: true, role: true, email: true, name: true, isActive: true, sessionVersion: true, forcePasswordChange: true },
   });
   if (!u || !u.isActive || u.sessionVersion !== s.sv) return null;
-  return { id: u.id, orgId: u.orgId, role: u.role as Role, email: u.email, name: u.name };
+  return { id: u.id, orgId: u.orgId, role: u.role as Role, email: u.email, name: u.name, mustChangePassword: u.forcePasswordChange };
 }
 
 export type ApiScope = "read" | "write";
 
 /** Session resolved either from the verified cookie or from an `Authorization: Bearer <api key>` header. */
-export async function getSessionOrApiKey(): Promise<(SessionUser & { viaApiKey?: boolean; scopes?: ApiScope[]; apiKeyId?: string }) | null> {
+export async function getSessionOrApiKey(): Promise<(SessionUser & { viaApiKey?: boolean; mustChangePassword?: boolean; scopes?: ApiScope[]; apiKeyId?: string }) | null> {
   const s = await getVerifiedSession();
   if (s) return s;
   const h = await headers();

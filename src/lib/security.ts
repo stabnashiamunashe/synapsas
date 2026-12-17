@@ -45,7 +45,7 @@ export async function isBreachedPassword(pw: string): Promise<boolean> {
   const prefix = sha1.slice(0, 5), suffix = sha1.slice(5);
   try {
     const res = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`, {
-      headers: { "Add-Padding": "true", "User-Agent": "ZimStat-Approvals-password-check" },
+      headers: { "Add-Padding": "true", "User-Agent": "password-check" },
       signal: AbortSignal.timeout(2500),
     });
     if (!res.ok) return false;
@@ -69,10 +69,10 @@ export async function assertStrongPassword(pw: string, context: string[] = []): 
 
 export function clientInfo(req: Request) {
   const h = req.headers;
-  // Behind nginx/Caddy the first X-Forwarded-For hop is the client; TRUST_PROXY=0 ignores forwarded headers entirely.
+  // Only the address the reverse proxy itself saw is trustworthy: X-Real-IP, or the LAST X-Forwarded-For entry. Earlier
+  // entries are sent by the client and would let anyone dodge the sign-in limits. TRUST_PROXY=0 ignores both headers.
   const trustProxy = process.env.TRUST_PROXY !== "0";
-  const ip =
-    (trustProxy && (h.get("x-forwarded-for")?.split(",")[0].trim() || h.get("x-real-ip") || h.get("cf-connecting-ip"))) || "local";
+  const ip = (trustProxy && (h.get("x-real-ip")?.trim() || h.get("x-forwarded-for")?.split(",").pop()?.trim())) || "local";
   const userAgent = (h.get("user-agent") || "").slice(0, 500);
   return { ip: ip.slice(0, 64), userAgent };
 }

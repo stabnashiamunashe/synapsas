@@ -66,6 +66,8 @@ export function withAuth(handler: Handler, minRole: Role = "MEMBER") {
       }
       if (!user.viaApiKey && !sameOrigin(req)) throw forbidden("Cross-site request blocked");
       if (!hasRole(user, minRole)) throw forbidden("Insufficient permissions");
+      // A temporary password only opens the door to setting a new one; enforced here, not just in the page.
+      if (user.mustChangePassword && !new URL(req.url).pathname.startsWith("/api/auth/")) throw new ApiError(403, "Set a new password to continue", { code: "PASSWORD_CHANGE_REQUIRED" });
       const mutating = !["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase());
       // Per-principal throttle: 600 requests/min for sessions, 300/min for API keys.
       throttle(req, `user:${user.viaApiKey ? user.apiKeyId : user.id}`, user.viaApiKey ? 300 : 600, 60_000);
