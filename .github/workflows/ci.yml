@@ -2,12 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [master, billing]
+    branches: [master, billing, ruwa]
   pull_request:
 
 permissions:
   contents: read
-  security-events: write
 
 jobs:
   build:
@@ -16,16 +15,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
       - name: Type check
         run: npx tsc --noEmit
+      - name: Unit tests
+        run: npm test
       - name: Lint
         run: npm run lint
         continue-on-error: true
-      - name: Dependency audit (production deps, high+)
-        run: npm audit --omit=dev --audit-level=high
+      - name: Dependency audit (what runs in production, high+)
+        run: npm run audit:prod
       - name: Build
         run: npm run build
         env:
@@ -33,8 +34,76 @@ jobs:
           AUTH_SECRET: ci-only-secret-not-used-at-runtime-0123456789
           APP_URL: https://ci.invalid
 
+  # The real installer on a real Ubuntu machine, then a backup to S3-compatible storage and a restore through the API.
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Shell scripts
+        run: shellcheck --severity=warning scripts/install-server.sh scripts/set-domain.sh scripts/deploy-docker.sh scripts/nginx-site.sh scripts/run-job.sh docker-entrypoint.sh
+      - name: Storage for the test
+        run: |
+          docker run -d --name store -p 9000:9000 -e MINIO_ROOT_USER=ci-access-key -e MINIO_ROOT_PASSWORD=ci-secret-key-123 minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          for i in $(seq 30); do curl -fsS http://127.0.0.1:9000/minio/health/live && break; sleep 1; done
+          docker exec store mc alias set local http://127.0.0.1:9000 ci-access-key ci-secret-key-123
+          docker exec store mc mb local/ruwa-backups
+      - name: Install
+        run: |
+          set -o pipefail
+          address="$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
+          echo "ADDRESS=$address" >> "$GITHUB_ENV"
+          sudo bash scripts/install-server.sh --email owner@example.com --name "CI Owner" --address "$address" 2>&1 | tee install.log || { echo "::error::install: $(tail -15 install.log | tr '\n' '|')"; exit 1; }
+      - name: Connect the test storage
+        run: |
+          echo "BACKUP_S3_ENDPOINT=http://$ADDRESS:9000" | sudo tee -a .env >/dev/null
+          sudo docker compose up -d --no-deps --wait --wait-timeout 120 app
+      - name: Sign in, back up, restore
+        run: |
+          sudo cp /etc/ssl/ruwa/temporary.crt ca.crt && sudo chmod 644 ca.crt
+          BASE="https://$ADDRESS" EMAIL=owner@example.com S3_KEY=ci-access-key S3_SECRET=ci-secret-key-123 \
+            PASSWORD="$(sed -n 's/^First password .*: //p' install.log | tr -d '\r')" NODE_EXTRA_CA_CERTS=ca.crt node tests/install-check.mjs
+      - name: Scheduled jobs, second deploy, second install
+        run: |
+          sudo bash scripts/run-job.sh email && sudo bash scripts/run-job.sh escalate
+          sudo bash scripts/install-server.sh --address "$ADDRESS" > again.log 2>&1 || { echo "::error::second run: $(tail -15 again.log | tr '\n' '|')"; exit 1; }
+          if grep -q '^First password' again.log; then echo "::error::the second run made a new password"; exit 1; fi
+      - name: Domain step, with a stand-in for Let's Encrypt
+        run: |
+          before="$(sudo md5sum /etc/nginx/sites-available/ruwa.conf .env)"
+          if sudo bash scripts/set-domain.sh not-here.example.com; then echo "::error::accepted a domain that points elsewhere"; exit 1; fi
+          [ "$before" = "$(sudo md5sum /etc/nginx/sites-available/ruwa.conf .env)" ] || { echo "::error::a refused domain changed the settings"; exit 1; }
+          echo "$ADDRESS ruwa.org.zw www.ruwa.org.zw" | sudo tee -a /etc/hosts
+          mkdir -p stub && printf '#!/bin/sh\nexit 1\n' > stub/certbot && chmod +x stub/certbot
+          if sudo env PATH="$PWD/stub:$PATH" bash scripts/set-domain.sh ruwa.org.zw; then echo "::error::went on without a certificate"; exit 1; fi
+          [ "$before" = "$(sudo md5sum /etc/nginx/sites-available/ruwa.conf .env)" ] || { echo "::error::a failed certificate changed the settings"; exit 1; }
+          cat > stub/certbot <<'SH'
+          #!/bin/sh
+          set -e
+          d=/etc/letsencrypt/live/ruwa.org.zw; mkdir -p "$d" /var/www/certbot/.well-known/acme-challenge
+          echo proof > /var/www/certbot/.well-known/acme-challenge/ci
+          [ "$(curl -fsS http://ruwa.org.zw/.well-known/acme-challenge/ci)" = proof ]
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=ruwa.org.zw -addext "subjectAltName=DNS:ruwa.org.zw,DNS:www.ruwa.org.zw" -keyout "$d/privkey.pem" -out "$d/fullchain.pem"
+          SH
+          sudo env PATH="$PWD/stub:$PATH" bash scripts/set-domain.sh ruwa.org.zw || { echo "::error::domain step failed"; exit 1; }
+          sudo cp /etc/letsencrypt/live/ruwa.org.zw/fullchain.pem domain.crt && sudo chmod 644 domain.crt
+          curl -fsS --cacert domain.crt https://ruwa.org.zw/api/public/branding >/dev/null
+          [ "$(curl -sS --cacert domain.crt -o /dev/null -w '%{redirect_url}' https://www.ruwa.org.zw/login)" = https://ruwa.org.zw/login ]
+          sudo grep -qx 'APP_URL=https://ruwa.org.zw' .env
+      - name: What went wrong
+        if: failure()
+        run: |
+          sudo docker compose ps -a; sudo docker compose logs --tail=80 app | tee app.log
+          echo "::error::app log: $(tail -12 app.log | tr '\n' '|')"
+
   codeql:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@v4
       - uses: github/codeql-action/init@v3
@@ -49,7 +118,7 @@ jobs:
       - name: Build image
         run: docker build -t synapsas/app:ci .
       - name: Scan image for known vulnerabilities
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: synapsas/app:ci
           severity: CRITICAL,HIGH

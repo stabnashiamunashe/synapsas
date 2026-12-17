@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Waits for MySQL, syncs the Prisma schema, then starts the Next.js server.
+# Waits for MariaDB, syncs the Prisma schema, then starts the Next.js server.
 set -e
 
 if [ -z "$DATABASE_URL" ]; then
@@ -22,5 +22,5 @@ done
 echo "==> Syncing database schema"
 node /opt/prisma/node_modules/prisma/build/index.js db push --skip-generate
 
-echo "==> Starting ZimStat Approvals on port ${PORT:-3000}"
+echo "==> Starting Ruwa Town Council Approvals on port ${PORT:-3000}"
 exec "$@"

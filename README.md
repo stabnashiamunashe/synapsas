@@ -1,13 +1,14 @@
-# Municipality of Chitungwiza · Approvals, Licensing & Service Desk
+# Ruwa Town Council · Approvals, Licensing & Service Desk
 
-> **Local authority edition (`chitungwiza` branch, from `local-authority`).** Branded for the **Municipality of Chitungwiza** (crest rust `#B5491A`, deep-brown shell, gold accent; motto *Pamberi Nemushandira Pamwe*) and extended with a **licensing module**: a licence schedule with fees, validity and document checklists; applications → review → inspection → approval → fee receipt → issue, with printable certificates, renewals, suspension/revocation, a 30-day expiry sweep, and citizen self-service: a public *Apply for a licence* portal with document upload and tracking (`/apply`, `/verify`) and a WhatsApp flow (*Apply for a licence*, *My licence applications*, *I have paid*), with applicant notices at every step. Each licence type has its own customisable application form and office-use section (the Shop Licence Act, Registration of Premises and General Application paper forms are seeded), and fees go through a payment ledger with Finance confirmation before a licence is issued. A **records management (registry) module** keeps the inward and outward correspondence registers and the file plan: registry numbers, routing to action officers with reply dates and overdue reminders, replies linked to the letters they answer, dispatch and acknowledgement, scans, and filing on numbered files. Every status and priority in the system is colour-coded through one registry (`src/components/StatusTag.tsx`). Demo accounts: `docs/TEST-ACCOUNTS.md`; module guide: `docs/LOCAL-AUTHORITY.md`.
+> **Local authority edition (`ruwa` branch, from `chitungwiza`).** Branded for **Ruwa Town Council** (crest green `#1E7B34`, deep-green shell, gold accent) and extended with a **licensing module**: a licence schedule with fees, validity and document checklists; applications → review → inspection → approval → fee receipt → issue, with printable certificates, renewals, suspension/revocation, a 30-day expiry sweep, and citizen self-service: a public *Apply for a licence* portal with document upload and tracking (`/apply`, `/verify`) and a WhatsApp flow (*Apply for a licence*, *My licence applications*, *I have paid*), with applicant notices at every step. Each licence type has its own customisable application form and office-use section (the Shop Licence Act, Registration of Premises and General Application paper forms are seeded), and fees go through a payment ledger with Finance confirmation before a licence is issued. A **records management (registry) module** keeps the inward and outward correspondence registers and the file plan: registry numbers, routing to action officers with reply dates and overdue reminders, replies linked to the letters they answer, dispatch and acknowledgement, scans, and filing on numbered files. Every status and priority in the system is colour-coded through one registry (`src/components/StatusTag.tsx`). Demo accounts: `docs/TEST-ACCOUNTS.md`; module guide: `docs/LOCAL-AUTHORITY.md`.
 
-Internal approval system for the **Zimbabwe National Statistics Agency**: travelling & subsistence advances and expense claims, leave applications and internal memos, routed through the same signatures as the paper forms (Head of Section → Finance → Director General, Supervisor → Head of Office → Registry, and so on).
+Internal approval system for the council: travelling & subsistence advances and expense claims, leave applications and internal memos, routed through the same signatures as the paper forms (Head of Section → Finance → Director General, Supervisor → Head of Office → Registry, and so on).
 
-Next.js 16 (App Router) + Ant Design + Prisma on **MariaDB/MySQL**. The API lives in `src/app/api/*` and the UI in `src/app/*`. This `master` branch is the single-organisation edition; the multi-tenant SaaS edition with subscriptions and billing lives on the `billing` branch.
+Next.js 16 (App Router) + Ant Design + Prisma on **MariaDB/MySQL**. The API lives in `src/app/api/*` and the UI in `src/app/*`. This is a single-organisation edition; the multi-tenant SaaS edition with subscriptions and billing lives on the `billing` branch.
 
 - [docs/ZIMSTAT-WORKFLOWS.md](docs/ZIMSTAT-WORKFLOWS.md): how each paper form maps to a workflow.
 - [docs/TEST-ACCOUNTS.md](docs/TEST-ACCOUNTS.md): demo officers and walk-throughs.
+- [docs/BACKUP-AND-RESTORE.md](docs/BACKUP-AND-RESTORE.md): encrypted backups to DigitalOcean, restore, and what to do when the server is lost.
 - [SECURITY.md](SECURITY.md): OWASP ASVS control map and operator duties.
 
 ## Quick start (development)
@@ -19,7 +20,7 @@ Next.js 16 (App Router) + Ant Design + Prisma on **MariaDB/MySQL**. The API live
    ```
 
 2. Copy `.env.example` to `.env` and set `DATABASE_URL`.
-3. Install, create the tables and seed the Agency:
+3. Install, create the tables and seed the demo council:
 
    ```bash
    npm install
@@ -27,49 +28,47 @@ Next.js 16 (App Router) + Ant Design + Prisma on **MariaDB/MySQL**. The API live
    npm run dev        # http://localhost:3000
    ```
 
-Sign in as `ict.admin@chitungwiza.co.zw` / `Password123!` (full list in docs/TEST-ACCOUNTS.md).
+Sign in as `ict.admin@ruwa.org.zw` / `Password123!` (full list in docs/TEST-ACCOUNTS.md).
 
-## Deploying with Docker (recommended)
+## Install on a new server
 
-`docker-compose.yml` runs two containers: the app (UI + API, published on host port **3443**, bound to localhost) and MariaDB 11. nginx on the host serves the domain over HTTPS and proxies to port 3443.
-
-```bash
-git clone -b chitungwiza https://github.com/stabnashiamunashe/synapsas.git chitungwiza && cd chitungwiza
-cp .env.docker.example .env && nano .env   # DB passwords, AUTH_SECRET, APP_URL, SMTP settings
-docker compose up -d --build
-docker compose --profile seed run --rm seed              # council, departments, demo officers, workflows, licence types and forms
-```
-
-nginx + certificate (replace `chitungwiza.synapsas.tech` in `deploy/nginx/chitungwiza.synapsas.tech.conf` with your hostname):
+A fresh Ubuntu 24.04 (or Debian 12) server with at least 2 GB of memory and 20 GB of disk. Open ports **80 and 443** in the hosting provider's firewall. Then, on the server:
 
 ```bash
-sudo apt install -y nginx certbot python3-certbot-nginx
-sudo cp deploy/nginx/chitungwiza.synapsas.tech.conf /etc/nginx/sites-available/approvals
-sudo ln -s /etc/nginx/sites-available/approvals /etc/nginx/sites-enabled/
-sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d chitungwiza.synapsas.tech
+sudo apt-get update && sudo apt-get install -y git && sudo git clone -b ruwa https://github.com/stabnashiamunashe/synapsas.git /opt/ruwa && sudo bash /opt/ruwa/scripts/install-server.sh
 ```
 
-Every later release: `bash scripts/deploy-docker.sh` (pulls, rebuilds, restarts). Schedule the maintenance jobs on the host:
+It asks for the owner's e-mail address and name, installs Docker, nginx, certbot, fail2ban and automatic security updates, makes new random secrets in `/opt/ruwa/.env`, builds and starts the system, and prints the owner's first password **once**. No demo people or records are created. Without a domain the system answers at `https://<server address>` with a temporary certificate, which browsers warn about.
 
+**The domain, later.** Add an A record for `ruwa.org.zw` (and `www`) with the server's address, wait until it works, then:
+
+```bash
+sudo bash /opt/ruwa/scripts/set-domain.sh ruwa.org.zw
 ```
-*/5 * * * *  curl -s -H "Authorization: Bearer $CRON_SECRET" https://chitungwiza.synapsas.tech/api/cron/email    # email retries + digests
-0   * * * *  curl -s -H "Authorization: Bearer $CRON_SECRET" https://chitungwiza.synapsas.tech/api/cron/escalate # SLA escalation
+
+It checks that the domain points at the server, gets a free certificate that renews by itself, and moves the system to the new address. If any step fails the earlier address keeps working. A temporary name such as a subdomain of another domain can be used the same way in the meantime.
+
+**Every later release:**
+
+```bash
+sudo bash /opt/ruwa/scripts/deploy-docker.sh
 ```
+
+**A lost owner password:**
+
+```bash
+cd /opt/ruwa && sudo docker compose --profile seed run --rm -e ADMIN_RESET_PASSWORD=1 seed
+```
+
+E-mail: fill in the `SMTP_*` lines in `/opt/ruwa/.env`, then `cd /opt/ruwa && sudo docker compose up -d app`. The scheduled jobs (e-mail retries, overdue reminders, licence expiry) are installed in `/etc/cron.d/ruwa-approvals`; backups are scheduled inside the app.
+
+First steps for the owner: set up two-factor, create the recovery key and switch backups on, add the officers, choose the heads of the departments, put real officers in the approval steps of the workflows (the owner stands in until then), add at least one project or vote, and set the licence fees before switching the licence types on.
 
 The app refuses to start in production with a default `AUTH_SECRET`, a non-HTTPS `APP_URL` or a weak `CRON_SECRET` (`src/instrumentation.ts`).
 
-### Upgrading an existing database with the resource modules
-
-```bash
-npx prisma db push && npm run db:seed:modules
-```
-
-`prisma/seed-modules.ts` is additive: it links the T&S workflows to the advances ledger, adds the Vehicle request workflow, public holidays and sample notices, assets, vehicles and trips, and skips anything already present. In Docker: `docker compose --profile seed run --rm seed npx tsx prisma/seed-modules.ts`.
-
 ## What is included
 
-- **Workflows modelled on the Agency's forms**: T&S Advance Application (TSA), T&S Expense Claim (TSC), Application for Leave (LV), Application for Annual Leave / off days (AL), Internal memo. Each is fully editable: fields, line-item tables with computed columns, approval levels, conditions, loop-backs.
+- **Workflows modelled on the paper forms**: T&S Advance Application (TSA), T&S Expense Claim (TSC), Application for Leave (LV), Application for Annual Leave / off days (AL), Internal memo. Each is fully editable: fields, line-item tables with computed columns, approval levels, conditions, loop-backs.
 - **Approvers**: Head of Section, supervisor / line manager, **any officer in a named section** (Finance certification, Registry filing, Internal Audit), named people (Director General, Accountant), or a person/section chosen on the form. ANY/ALL modes, SLAs with escalation, out-of-office delegation, return-for-changes to the requester or to an earlier level.
 - **Service desk** (ported from the local-council issue tracker): cases with a nine-state lifecycle, categories with SLAs, least-busy auto-assignment, duplicate detection, Kanban board and table with saved views, internal notes and public updates, attachments, and a public portal at `/report` and `/track` with ratings. See docs/ZIMSTAT-WORKFLOWS.md section 5.
 - **WhatsApp intake** (optional): button-driven reporting and tracking on the Meta WhatsApp Business Cloud API, template updates to reporters, in-app sandbox; the system runs unchanged when it is not configured. See docs/WHATSAPP.md.
@@ -87,13 +86,13 @@ npx prisma db push && npm run db:seed:modules
 
 ## Brand
 
-ZimStat blue `#1414D2` with the Agency logo (`public/brand/zimstat-logo.png`); accents red `#D7262D` and gold `#F0D040` from the emblem. Change the name, logo, colour and footer under Settings → Branding.
+Council green `#1E7B34` with the crest (`public/brand/ruwa-logo.jpg`), deep green `#0E3B1F` and gold `#F2B705`. Change the name, logo, colour and footer under Settings → Branding.
 
 The interface follows the IBM Carbon Design System conventions: IBM Plex Sans and Plex Mono (self-hosted from `@fontsource`, no external requests), a gray-10 canvas with gray-20 borders, square corners, 40 px controls with Carbon-style fields and a single 1 px focus ring in the tenant's primary colour, flat data tiles with an accent bar, and Carbon tag colours. Navigation is a single registry (`src/lib/nav.ts`) that drives the dark Carbon-style sidebar and the Ctrl K command palette (`src/components/CommandPalette.tsx`), so every page is both listed and searchable, alongside live request and case matches. Workflow and category icons are chosen from a named icon set (`src/components/AppIcon.tsx`, Ant Design outlined glyphs); no emoji appear in the product. Legacy emoji values in existing data are mapped to the nearest named icon automatically and converted by `npm run db:seed:modules`.
 
 ## Key files
 
-- `prisma/schema.prisma`, `prisma/seed.ts` (Agency seed)
+- `prisma/schema.prisma`, `prisma/seed.ts` (demo council), `prisma/seed-production.ts` (clean start), `src/lib/backup/*` (backups)
 - `src/lib/engine.ts` (approval engine), `src/lib/validators.ts`, `src/lib/presets.ts`
 - `src/lib/mailer.ts`, `src/lib/emails.ts` (email), `src/lib/security.ts`, `src/proxy.ts` (CSP)
 - `src/app/api/leave/balance/route.ts`, `src/components/LeaveBalance.tsx`

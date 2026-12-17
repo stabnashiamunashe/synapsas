@@ -1,0 +1,71 @@
+# Written by scripts/nginx-site.sh; change the template, not this file.
+# __NAME__ -> Ruwa Town Council app on 127.0.0.1:3443
+
+limit_req_zone $binary_remote_addr zone=ruwa_auth:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=ruwa_api:10m rate=600r/m;
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name __NAMES__;
+    server_tokens off;
+
+    # proof of ownership for the free Let's Encrypt certificate
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 301 https://__NAME__$request_uri; }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name __NAMES__;
+    server_tokens off;
+
+    ssl_certificate     __CERT__;
+    ssl_certificate_key __KEY__;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:ruwa_ssl:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    if ($host != "__NAME__") { return 301 https://__NAME__$request_uri; }
+
+    client_max_body_size 26m;          # attachments (25 MB + multipart overhead)
+    client_body_timeout 60s;
+
+    # The client's address as nginx saw it. Never append to a header that the client can send itself.
+    proxy_http_version 1.1;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $remote_addr;
+    proxy_set_header X-Forwarded-Host  $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header Connection        "";
+    proxy_read_timeout 120s;
+
+    location ~ ^/api/auth/(login|password|2fa|verify-email|invitations) {
+        limit_req zone=ruwa_auth burst=20 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:3443;
+    }
+
+    # scheduled jobs are called from inside the container only (scripts/run-job.sh)
+    location /api/cron/ { return 404; }
+
+    # encrypted backups can be large: stream them, do not spool them to disk
+    location = /api/backups/download {
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        proxy_pass http://127.0.0.1:3443;
+    }
+
+    location /api/ {
+        limit_req zone=ruwa_api burst=100 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:3443;
+    }
+
+    location / { proxy_pass http://127.0.0.1:3443; }
+}

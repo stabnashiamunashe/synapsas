@@ -1,8 +1,8 @@
 # Security
 
-ZimStat Approvals is built against the **OWASP Application Security Verification Standard (ASVS) 4.0, Level 2** and the **OWASP Top 10 (2021)**. This document maps the controls to the code so auditors can verify them, and lists the operational duties that remain with the operator.
+The Ruwa Town Council system is built against the **OWASP Application Security Verification Standard (ASVS) 4.0, Level 2** and the **OWASP Top 10 (2021)**. This document maps the controls to the code so auditors can verify them, and lists the operational duties that remain with the operator.
 
-Report vulnerabilities to **ict@zimstat.co.zw** (see `/.well-known/security.txt`). Please do not open public issues for security reports.
+Report vulnerabilities to **ict@ruwa.org.zw** (see `/.well-known/security.txt`). Please do not open public issues for security reports.
 
 ## Control map
 
@@ -19,12 +19,15 @@ Report vulnerabilities to **ict@zimstat.co.zw** (see `/.well-known/security.txt`
 | V5 Input validation | Zod schemas on every body; strict JSON parsing; open-redirect guard on `?next=` | `src/lib/validators.ts`, `safeRedirectPath()` |
 | V7 Logging | Audit log of all auth and business events with IP and user agent; secrets never logged; stack traces never returned to clients | `src/lib/notify.ts` (`audit`), `fail()` in `src/lib/api.ts` |
 | V8 Data protection | `Cache-Control: no-store` on API responses; TOTP secrets encrypted; API keys and tokens stored as SHA-256 hashes; webhook secrets shown once and rotatable | `src/lib/api.ts`, `api-keys`, `webhooks` |
-| V9 Communications | HSTS (2 years, preload) in production; TLS terminated by nginx with Let's Encrypt; SMTP requires STARTTLS/TLS 1.2+ | `next.config.ts`, `deploy/nginx`, `src/lib/mailer.ts` |
+| V9 Communications | HSTS (2 years, this host name only) in production; TLS terminated by nginx with Let's Encrypt; SMTP requires STARTTLS/TLS 1.2+ | `next.config.ts`, `deploy/nginx`, `src/lib/mailer.ts` |
 | V12 Files | Extension + MIME allowlist, magic-byte verification, 25 MB limit, random storage names, path containment check, downloads served as `attachment` with `nosniff` and a sandboxed CSP (inline only for images/PDF) | `src/lib/uploads.ts`, attachment routes |
 | V12.6 SSRF | Webhook targets must be public HTTPS hosts; private/loopback ranges rejected; redirects not followed; 5 s timeout | `isSafeWebhookUrl()` in `src/lib/notify.ts` |
 | V13 API | Per-principal rate limits (600/min session, 300/min API key, 60/min public per IP), `Retry-After` on 429, read-only API keys cannot mutate | `src/lib/api.ts` |
 | V14 Configuration | Nonce-based CSP with `strict-dynamic` (no `unsafe-inline` scripts), X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, COOP/CORP, `X-Powered-By` removed; production refuses to boot with default or weak secrets | `src/proxy.ts`, `next.config.ts`, `src/instrumentation.ts` |
-| Supply chain | `npm audit` (prod deps, high+) and CodeQL on every push; Dependabot weekly; container scanned with Trivy; non-root, read-only container with all capabilities dropped | `.github/workflows/ci.yml`, `docker-compose.yml`, `Dockerfile` |
+| V8.1 Backups | Encrypted on the server with AES-256-GCM (per-file key by HKDF from a 256-bit recovery key; every block authenticated, in order, with the header) before upload to a private Space; storage secret and key encrypted at rest; owner only, password and 2FA asked again, all actions audited; a restore verifies the whole file first, keeps a safety copy and ends all sessions | `src/lib/backup/*`, `src/lib/stepUp.ts`, `src/app/api/backups/*` |
+| V2.1.6 First passwords | A temporary password opens nothing except the password change, also for direct API calls | `src/lib/api.ts` |
+| Client address | nginx replaces `X-Forwarded-For` and `X-Real-IP` with the address it saw, so a visitor cannot forge one to dodge the rate limits | `deploy/nginx/site.conf.template`, `clientInfo()` in `src/lib/security.ts` |
+| Supply chain | `npm run audit:prod` (high+) and CodeQL on every push; Dependabot weekly; container scanned with Trivy; non-root, read-only container with all capabilities dropped | `.github/workflows/ci.yml`, `docker-compose.yml`, `Dockerfile` |
 
 ## Email
 
@@ -44,13 +47,15 @@ Templates escape all dynamic content, use table layout for Outlook, and never in
 | --- | --- |
 | SPF (TXT @) | `v=spf1 include:<your SMTP provider's SPF> -all` |
 | DKIM (TXT selector._domainkey) | the public key your SMTP provider gives you |
-| DMARC (TXT _dmarc) | `v=DMARC1; p=quarantine; rua=mailto:dmarc@zimstat.co.zw; adkim=s; aspf=s` |
+| DMARC (TXT _dmarc) | `v=DMARC1; p=quarantine; rua=mailto:dmarc@ruwa.org.zw; adkim=s; aspf=s` |
 
 ## Residual risks and operator duties
 
 - **Rate limiting is per process.** Behind one container this is fine. For multiple replicas put the limiter in Redis (`rateLimit()` in `src/lib/security.ts` is the single integration point) and rely on the nginx `limit_req` zones in `deploy/nginx`.
 - **Style CSP.** Scripts are nonce-only with `strict-dynamic`. Styles remain `'unsafe-inline'` because Ant Design's CSS-in-JS injects `<style>` elements at runtime; inline styles cannot execute script, so this is the accepted trade-off.
 - **Secret rotation.** Rotating `AUTH_SECRET` signs everyone out and invalidates TOTP secrets (they are encrypted with a key derived from it); users must re-enrol 2FA. Rotate `CRON_SECRET`, `PLATFORM_ADMIN_KEY` and SMTP credentials at least yearly.
-- **Backups.** Back up the `db_data` and `uploads` volumes; attachments are stored on disk, not in the database.
-- **Known dev-only advisories.** `npm audit` reports `braces` (via eslint tooling) and `deepmerge-ts` (via the Prisma CLI). Neither is shipped in the runtime image; both are fixed by the next major of their parents.
-- **Demo seed.** Never run the seed on a production workspace: its passwords are public.
+- **Backups.** Switch them on and keep the recovery key away from the server (`docs/BACKUP-AND-RESTORE.md`). Whoever has both the Space keys and the recovery key can read everything.
+- **Scheduled jobs** are refused by nginx from outside and called inside the container by `scripts/run-job.sh`.
+- **Server access.** Use SSH keys, switch password sign-in off, and keep `.env` private. The database is not reachable from outside the Docker network.
+- **Known advisories.** `npm audit` reports `deepmerge-ts` and `effect` through the Prisma command line. It is in the image only to bring the schema up to date at start-up, on our own files, and never sees a visitor's input. Fixed by the move to Prisma 7.
+- **Demo seed.** `prisma/seed.ts` has public passwords and refuses to run with `NODE_ENV=production`. New servers use `prisma/seed-production.ts`.

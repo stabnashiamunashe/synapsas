@@ -1,14 +1,19 @@
-# Municipality of Chitungwiza production stack: app (UI + API) on host port 3443 and MariaDB 11. Put nginx in front for the domain (deploy/nginx/).
-#   cp .env.docker.example .env && nano .env
-#   docker compose up -d --build
-#   docker compose --profile seed run --rm seed      # demo council, officers, licence types and forms, first time only
+# Ruwa Town Council production stack: app (UI + API) on host port 3443 and MariaDB. nginx on the host serves the domain.
+#   New server:     scripts/install-server.sh   (does everything, asks for the owner's e-mail address)
+#   Domain, later:  scripts/set-domain.sh ruwa.org.zw
+#   Every release:  scripts/deploy-docker.sh
+name: ruwa
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
 
 services:
   db:
-    # MariaDB (same family as XAMPP's bundled server): accepts the schema's TEXT column defaults, which MySQL 8 rejects.
-    image: mariadb:11
+    # MariaDB LTS (same family as XAMPP's bundled server): accepts the schema's TEXT column defaults, which MySQL 8 rejects.
+    image: mariadb:11.8
     restart: unless-stopped
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --max-allowed-packet=64M
     environment:
       MARIADB_DATABASE: documentdb
       MARIADB_USER: synapsas
@@ -16,8 +21,10 @@ services:
       MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env}
     volumes:
       - db_data:/var/lib/mysql
+      - ./deploy/db/restore-grant.sql:/docker-entrypoint-initdb.d/10-restore-grant.sql:ro
     security_opt:
       - no-new-privileges:true
+    logging: *logging
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s
@@ -26,17 +33,22 @@ services:
 
   app:
     build: .
-    image: chitungwiza/approvals:latest
-    restart: unless-stopped
+    image: ruwa/approvals:latest
+    restart: unless-stopped # also what starts the app again after a restore
     env_file: .env
     environment:
       DATABASE_URL: mysql://synapsas:${DB_PASSWORD}@db:3306/documentdb
       PORT: "3000"
       UPLOAD_DIR: /app/uploads
+      BACKUP_DIR: /app/backups
+      # in .env for the other services, of no use to the app: keep them out of it
+      DB_ROOT_PASSWORD: ""
+      ADMIN_PASSWORD: ""
     ports:
       - "127.0.0.1:3443:3000" # only nginx on the host reaches the app; the domain fronts it over HTTPS
     volumes:
       - uploads:/app/uploads
+      - backups:/app/backups
     tmpfs:
       - /tmp
       - /app/.next/cache
@@ -47,20 +59,24 @@ services:
       - ALL
     mem_limit: 1g
     pids_limit: 512
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
 
-  # One-off: load the demo workspace (ict.admin@chitungwiza.co.zw / Password123!).
+  # One-off: the council's structure and the one owner account (prisma/seed-production.ts); safe to repeat.
   seed:
     profiles: ["seed"]
     build:
       context: .
       target: build
+    image: ruwa/approvals-seed:latest
     env_file: .env
     environment:
       DATABASE_URL: mysql://synapsas:${DB_PASSWORD}@db:3306/documentdb
-    command: ["npx", "tsx", "prisma/seed.ts"]
+      NODE_ENV: production
+      DB_ROOT_PASSWORD: ""
+    command: ["npx", "tsx", "prisma/seed-production.ts"]
     depends_on:
       db:
         condition: service_healthy
@@ -68,3 +84,4 @@ services:
 volumes:
   db_data:
   uploads:
+  backups:
