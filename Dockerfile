@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Multi-stage build for the ZimStat Approvals Next.js app (standalone output + Prisma/PostgreSQL).
 
-FROM node:20-bookworm-slim AS deps
+FROM node:26-bookworm-slim AS deps
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -23,7 +23,7 @@ RUN node -e "const p=require('/app/package.json');require('fs').writeFileSync('p
  && npm i --no-audit --no-fund --omit=dev "prisma@$(node -p "require('/app/node_modules/prisma/package.json').version")" \
  && CHECKPOINT_DISABLE=1 DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" node node_modules/prisma/build/index.js validate --schema /app/prisma/schema.prisma
 
-FROM node:20-bookworm-slim AS runner
+FROM node:26-bookworm-slim AS runner
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production \
