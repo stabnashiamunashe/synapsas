@@ -15,9 +15,13 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 # Prisma CLI with all of its dependencies, installed on its own so the runtime can run `db push`.
+# It takes the `overrides` of package.json, so the patched versions pinned there apply to this copy too.
+# The last step loads the CLI against the schema, so a bad install fails the build, not the container start.
 FROM deps AS cli
 WORKDIR /opt/prisma
-RUN npm init -y >/dev/null && npm i --no-audit --no-fund --omit=dev "prisma@$(node -p "require('/app/node_modules/prisma/package.json').version")"
+RUN node -e "const p=require('/app/package.json');require('fs').writeFileSync('package.json',JSON.stringify({name:'prisma-cli',private:true,overrides:p.overrides||{}}))" \
+ && npm i --no-audit --no-fund --omit=dev "prisma@$(node -p "require('/app/node_modules/prisma/package.json').version")" \
+ && CHECKPOINT_DISABLE=1 DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" node node_modules/prisma/build/index.js validate --schema /app/prisma/schema.prisma
 
 FROM node:20-bookworm-slim AS runner
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates curl && rm -rf /var/lib/apt/lists/*
