@@ -58,7 +58,7 @@ export function LevelSettingsForm({ level: l, fields, users, levels = [], onChan
       )}
       {l.approverType === "LINE_ROLE" && (
         <>
-          <Col xs={24} md={12} style={{ marginTop: 10 }}><label className="muted">Level in the reporting line</label><Select style={{ width: "100%" }} value={l.approverRole || "SUPERVISOR"} onChange={(approverRole) => update({ approverRole })} options={(["SUPERVISOR", "MANAGER", "DIRECTOR"] as Role[]).map((r) => ({ value: r, label: `The requester's ${ROLE_LABELS[r].toLowerCase()}` }))} /></Col>
+          <Col xs={24} md={12} style={{ marginTop: 10 }}><label className="muted">Level in the reporting line</label><Select style={{ width: "100%" }} value={l.approverRole || "SUPERVISOR"} onChange={(approverRole) => update({ approverRole })} options={(["SUPERVISOR", "PROVINCIAL_STATISTICIAN", "MANAGER", "DIRECTOR"] as Role[]).map((r) => ({ value: r, label: `The requester's ${ROLE_LABELS[r].toLowerCase()}` }))} /></Col>
           <Col xs={24} md={12} style={{ marginTop: 10 }}><label className="muted">When nobody holds that level</label><Select style={{ width: "100%" }} value={l.orAbove ? "up" : "skip"} onChange={(v) => update({ orAbove: v === "up" })} options={[{ value: "skip", label: "Skip this step" }, { value: "up", label: "Go to the next level up" }]} /></Col>
         </>
       )}

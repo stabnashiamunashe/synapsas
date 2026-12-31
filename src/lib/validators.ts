@@ -2,7 +2,7 @@ import { z } from "zod";
 import { patternProblem } from "./numberingFormat";
 import { passwordProblems } from "./security";
 
-export const roleSchema = z.enum(["OWNER", "ADMIN", "DIRECTOR", "MANAGER", "SUPERVISOR", "MEMBER"]);
+export const roleSchema = z.enum(["OWNER", "ADMIN", "DIRECTOR", "MANAGER", "PROVINCIAL_STATISTICIAN", "SUPERVISOR", "MEMBER"]);
 export const prioritySchema = z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]);
 export const categorySchema = z.enum(["MEMO", "REQUISITION", "DOCUMENT", "LEAVE", "EXPENSE", "CUSTOM"]);
 

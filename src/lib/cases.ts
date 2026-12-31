@@ -40,7 +40,7 @@ export async function findLeastBusyAgent(orgId: string, departmentId: string | n
   if (departmentId) {
     const members = await prisma.user.findMany({ where: { orgId, isActive: true, departmentId, id: { notIn: exclude } }, select: { id: true, role: true } });
     // officers, supervisors and managers take cases; directors and administrators are not auto-assigned
-    const agents = members.filter((m) => ["MEMBER", "SUPERVISOR", "MANAGER"].includes(m.role));
+    const agents = members.filter((m) => ["MEMBER", "SUPERVISOR", "PROVINCIAL_STATISTICIAN", "MANAGER"].includes(m.role));
     if (agents.length) {
       const counts = await prisma.case.groupBy({ by: ["assigneeId"], where: { orgId, assigneeId: { in: agents.map((a) => a.id) }, status: { notIn: CASE_DONE } }, _count: { _all: true } });
       const open = new Map(counts.map((c) => [c.assigneeId, c._count._all]));

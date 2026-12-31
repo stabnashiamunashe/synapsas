@@ -1,8 +1,8 @@
 // Shared domain types used by both the API and the UI.
 
 /** Highest to lowest. Ranks, labels and colours are in roles.ts. */
-export type Role = "OWNER" | "ADMIN" | "DIRECTOR" | "MANAGER" | "SUPERVISOR" | "MEMBER";
-export const ROLES: Role[] = ["OWNER", "ADMIN", "DIRECTOR", "MANAGER", "SUPERVISOR", "MEMBER"];
+export type Role = "OWNER" | "ADMIN" | "DIRECTOR" | "MANAGER" | "PROVINCIAL_STATISTICIAN" | "SUPERVISOR" | "MEMBER";
+export const ROLES: Role[] = ["OWNER", "ADMIN", "DIRECTOR", "MANAGER", "PROVINCIAL_STATISTICIAN", "SUPERVISOR", "MEMBER"];
 
 export type Plan = "FREE" | "STARTER" | "BUSINESS" | "ENTERPRISE";
 

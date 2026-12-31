@@ -1,13 +1,14 @@
 "use client";
 
 import { Alert, App, Avatar, Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tabs, Tag, Tooltip, Typography } from "antd";
-import { CopyOutlined, DeleteOutlined, LockOutlined, MailOutlined, PlusOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
+import { CopyOutlined, DeleteOutlined, LockOutlined, MailOutlined, PlusOutlined, SafetyCertificateOutlined, UploadOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { api, formatDate, useApi, useMe } from "@/lib/client";
 import { ROLE_COLORS, ROLE_HINTS, ROLE_LABELS, roleLabel } from "@/lib/roles";
 import { ROLES, type Role } from "@/lib/types";
 import { orgLabel } from "@/lib/orgTree";
 import { PASSWORD_POLICY } from "@/lib/security";
+import StaffImport from "@/components/StaffImport";
 
 interface U {
   id: string; name: string; email: string; role: string; jobTitle?: string | null; isActive: boolean; departmentId?: string | null; managerId?: string | null;
@@ -22,7 +23,8 @@ export default function UsersPage() {
   const { data: me } = useMe();
   const { data: users, mutate, isLoading } = useApi<U[]>("/api/users?all=1");
   const { data: invites, mutate: mutateInv } = useApi<Inv[]>("/api/invitations");
-  const { data: departments } = useApi<{ id: string; name: string }[]>("/api/departments");
+  const { data: departments } = useApi<{ id: string; name: string; kind: string; parentId: string | null; path?: string }[]>("/api/departments");
+  const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<U | null | "new" | "invite">(null);
   const [tempPassword, setTempPassword] = useState<{ email: string; password: string } | null>(null);
   const [inviteLink, setInviteLink] = useState<{ email: string; link: string; emailed: boolean } | null>(null);
@@ -70,7 +72,8 @@ export default function UsersPage() {
           <Typography.Title level={3} className="page-title">People</Typography.Title>
           <Typography.Text type="secondary">{activeCount} active {limits && limits.users !== -1 ? `of ${limits.users} on your plan` : ""}. Managers and department heads drive approval routing.</Typography.Text>
         </div>
-        <Space>
+        <Space wrap>
+          <Button icon={<UploadOutlined />} onClick={() => setImporting(true)}>Import staff list</Button>
           <Button icon={<MailOutlined />} onClick={() => open("invite")}>Invite by email</Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => open("new")}>Add user</Button>
         </Space>
@@ -81,7 +84,7 @@ export default function UsersPage() {
             <Table<U> rowKey="id" loading={isLoading} dataSource={users || []} pagination={false}
               columns={[
                 { title: "Name", render: (_, u) => <Space><Avatar size="small">{u.name.slice(0, 1)}</Avatar><div><div>{u.name}{!u.isActive && <Tag style={{ marginLeft: 6 }}>inactive</Tag>}{isLocked(u) && <Tag color="red" style={{ marginLeft: 6 }} icon={<LockOutlined />}>locked</Tag>}{u.forcePasswordChange && u.isActive && <Tooltip title="Must change temporary password at next sign-in"><Tag color="orange" style={{ marginLeft: 6 }}>temp password</Tag></Tooltip>}</div><div className="muted" style={{ fontSize: 12 }}>{u.email}</div></div></Space> },
-                { title: "Role", dataIndex: "role", width: 110, render: (r) => <Tag color={ROLE_COLORS[r as Role]}>{roleLabel(r)}</Tag> },
+                { title: "Role", dataIndex: "role", width: 170, render: (r) => <Tag color={ROLE_COLORS[r as Role]}>{roleLabel(r)}</Tag> },
                 { title: "2FA", width: 70, align: "center", render: (_, u) => u.twoFactorEnabled ? <Tooltip title="Two-factor enabled"><SafetyCertificateOutlined style={{ color: "#2f855a" }} /></Tooltip> : <span className="muted">–</span> },
                 { title: "Title", dataIndex: "jobTitle", width: 150, render: (v) => v || <span className="muted">–</span> },
                 { title: "Department", width: 140, render: (_, u) => u.department?.name || <span className="muted">–</span> },
@@ -128,6 +131,8 @@ export default function UsersPage() {
           )}
         </Form>
       </Modal>
+
+      <StaffImport open={importing} onClose={() => setImporting(false)} onDone={() => mutate()} users={users || []} structures={departments || []} />
 
       <Modal open={!!inviteLink} title="Invitation link" onOk={() => setInviteLink(null)} onCancel={() => setInviteLink(null)} cancelButtonProps={{ style: { display: "none" } }} okText="Done">
         <Alert type={inviteLink?.emailed ? "success" : "warning"} showIcon style={{ marginBottom: 12 }}

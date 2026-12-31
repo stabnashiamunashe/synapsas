@@ -71,7 +71,7 @@ model User {
   email               String
   passwordHash        String
   name                String
-  role                String    @default("MEMBER") // OWNER | ADMIN | MANAGER | MEMBER
+  role                String    @default("MEMBER") // see src/lib/roles.ts
   jobTitle            String?
   avatarUrl           String?   @db.Text
   departmentId        String?
